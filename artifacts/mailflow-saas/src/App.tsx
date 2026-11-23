@@ -1216,7 +1216,84 @@ function AdminUsersPage() {
     <AdminInactivityPanel/>
     <FormError message={actionError || undefined}/>
     {actionMessage && <div role="status" data-testid="status-admin-account-action" className="mb-4 rounded-md border border-[#cfe4d8] bg-[#f1f8f4] px-4 py-3 text-[12px] text-[#31674b]">{actionMessage}</div>}
-    <Panel className="mb-4 p-4"><div className="flex flex-col gap-3 sm:flex-row"><label className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8b95a1]"/><input data-testid="input-account-search" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search name, username, or email" className="h-10 w-full rounded-md border border-[#d8dde4] pl-9 pr-3 text-[13px] outline-none focus:border-[#3b73b8] focus:ring-2 focus:ring-[#dbe8f7]"/></label><div className="relative"><SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8b95a1]"/><select data-testid="select-account-status" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className="h-10 min-w-[172px] rounded-md border border-[#d8dde4] bg-white pl-9 pr-3 text-[12px] outline-none focus:border-[#3b73b8]"><option value="all">All accounts</option><option value="active">Active</option><option value="inactive">Disabled</option><option value="pending">Pending verification</option></select></div></div></Panel>{q.isLoading ? <div className="space-y-2"><div className="h-14 animate-pulse rounded bg-[#eceff2]"/><div className="h-14 animate-pulse rounded bg-[#eceff2]"/><div className="h-14 animate-pulse rounded bg-[#eceff2]"/></div> : q.isError ? <QueryProblem retry={() => q.refetch()}/> : <Panel><div className="overflow-x-auto"><table className="w-full min-w-[1080px] text-left"><thead className="bg-[#fafbfc]"><tr className="border-b border-[#e8ebef] text-[10px] uppercase tracking-[.12em] text-[#8893a0]"><th className="px-5 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Created</th><th className="px-4 py-3 font-medium">Last sign-in</th><th className="px-4 py-3 font-medium">Subscription</th><th className="px-4 py-3 font-medium">Contacts</th><th className="px-4 py-3 font-medium">Executed campaigns</th><th className="px-4 py-3 font-medium">Account status</th><th className="px-4 py-3 font-medium text-right">Actions</th></tr></thead><tbody>{q.data?.items.map((u: AdminUser) => <tr key={u.id} data-testid={`row-account-${u.id}`} className="border-b border-[#eef0f2] last:border-0 hover:bg-[#fcfcfd]"><td className="px-5 py-3.5"><div className="text-[12px] font-semibold">{u.firstName} {u.lastName}</div><div className="mt-0.5 text-[11px] text-[#7d8794]">{u.email} <span className="text-[#b1b8c0]">· @{u.username}</span></div></td><td className="px-4 py-3 text-[11px] text-[#687484]">{new Date(u.createdAt).toLocaleDateString()}</td><td className="px-4 py-3 text-[11px] text-[#687484]">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td><td className="px-4 py-3 text-[11px] text-[#687484]">{u.subscriptionStatus || '—'}</td><td className="px-4 py-3 text-[11px] text-[#687484]" data-testid={`text-account-contacts-${u.id}`}>{u.contactCount ?? 0}</td><td className="px-4 py-3 text-[11px] text-[#687484]" data-testid={`text-account-campaigns-${u.id}`}>{u.executedCampaignCount ?? 0}</td><td className="px-4 py-3"><div className="flex flex-col items-start gap-1.5"><StatusPill tone={u.active ? 'blue' : 'orange'}>{u.active ? 'Active' : 'Disabled'}</StatusPill>{!u.emailVerified && <span className="text-[10px] text-[#aa5c24]">Email unverified</span>}</div></td><td className="px-4 py-3 text-right"><div className="inline-flex gap-1"><Button variant="outline" title={u.active ? 'Deactivate account' : 'Activate account'} aria-label={u.active ? 'Deactivate account' : 'Activate account'} className="min-h-8 px-2" testId={`button-toggle-account-${u.id}`} disabled={update.isPending} onClick={() => setActive(u)}><Power className="h-3.5 w-3.5"/></Button><Button variant="danger" title="Soft-delete account" aria-label="Soft-delete account" className="min-h-8 px-2" testId={`button-delete-account-${u.id}`} disabled={remove.isPending} onClick={() => softDelete(u)}><Trash2 className="h-3.5 w-3.5"/></Button></div></td></tr>)}{!q.data?.items.length && <tr><td colSpan={8} className="px-5 py-16 text-center"><div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-[#f1f4f7] text-[#778392]"><Search className="h-4 w-4"/></div><div className="mt-3 text-[13px] font-semibold">No matching accounts</div><div className="mt-1 text-[11px] text-[#7d8794]">Try another search or status filter.</div></td></tr>}</tbody></table></div><div className="flex items-center justify-between border-t border-[#e8edf1] px-5 py-3"><span className="text-[11px] text-[#7d8794]">{q.data?.total || 0} accounts</span><div className="flex items-center gap-2"><Button variant="quiet" className="min-h-8 px-2" testId="button-page-previous" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}><ChevronLeft className="h-4 w-4"/>Previous</Button><span className="mono text-[10px] text-[#687484]">{page} / {totalPages}</span><Button variant="quiet" className="min-h-8 px-2" testId="button-page-next" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next<ChevronRight className="h-4 w-4"/></Button></div></div></Panel>}
+    <Panel className="mb-4 p-4">
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <label className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8b95a1]"/>
+          <input data-testid="input-account-search" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search name, username, or email" className="h-10 w-full rounded-md border border-[#d8dde4] pl-9 pr-3 text-[13px] outline-none focus:border-[#3b73b8] focus:ring-2 focus:ring-[#dbe8f7]"/>
+        </label>
+        <div className="relative">
+          <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8b95a1]"/>
+          <select data-testid="select-account-status" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className="h-10 min-w-[172px] rounded-md border border-[#d8dde4] bg-white pl-9 pr-3 text-[12px] outline-none focus:border-[#3b73b8]">
+            <option value="all">All accounts</option>
+            <option value="active">Active</option>
+            <option value="inactive">Disabled</option>
+            <option value="pending">Pending verification</option>
+          </select>
+        </div>
+      </div>
+    </Panel>
+    {q.isLoading ? <div className="space-y-2"><div className="h-14 animate-pulse rounded bg-[#eceff2]"/><div className="h-14 animate-pulse rounded bg-[#eceff2]"/><div className="h-14 animate-pulse rounded bg-[#eceff2]"/></div> : q.isError ? <QueryProblem retry={() => q.refetch()}/> : <Panel>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[1000px] text-left">
+          <thead className="bg-[#fafbfc]">
+            <tr className="border-b border-[#e8ebef] text-[10px] uppercase tracking-[.12em] text-[#8893a0]">
+              <th className="px-5 py-3 font-medium">Customer</th>
+              <th className="px-4 py-3 font-medium">Created</th>
+              <th className="px-4 py-3 font-medium">Last sign-in</th>
+              <th className="px-4 py-3 font-medium">Subscription / end date</th>
+              <th className="px-4 py-3 font-medium">Contacts</th>
+              <th className="px-4 py-3 font-medium">Executed campaigns</th>
+              <th className="px-4 py-3 font-medium text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {q.data?.items.map((u: AdminUser) => {
+              const subscriptionEnd = u.primaryEndsAt ? new Date(u.primaryEndsAt) : null;
+              return <tr key={u.id} data-testid={`row-account-${u.id}`} className="border-b border-[#eef0f2] last:border-0 hover:bg-[#fcfcfd]">
+                <td className="px-5 py-3.5">
+                  <div className="flex items-center gap-1.5 text-[12px] font-semibold">
+                    <span>{u.firstName} {u.lastName}</span>
+                    <span role="img" aria-label={u.active ? 'Account active' : 'Account disabled'} title={u.active ? 'Active account' : 'Disabled account'} data-testid={`icon-account-status-${u.id}`} className={u.active ? 'text-[#36815a]' : 'text-[#b66b35]'}>
+                      {u.active ? <BadgeCheck className="h-4 w-4"/> : <CircleAlert className="h-4 w-4"/>}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[#7d8794]">
+                    <span>{u.email} <span className="text-[#b1b8c0]">· @{u.username}</span></span>
+                    {!u.emailVerified && <span className="font-medium text-[#aa5c24]">Email unverified</span>}
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-[11px] text-[#687484]">{new Date(u.createdAt).toLocaleDateString()}</td>
+                <td className="px-4 py-3 text-[11px] text-[#687484]">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : '—'}</td>
+                <td className="px-4 py-3 text-[11px] text-[#687484]">
+                  <div className="font-medium text-[#465466]">{u.subscriptionStatus || u.primaryPackageName || 'No subscription'}</div>
+                  <div className="mt-1 text-[10px] text-[#8993a0]" data-testid={`text-account-subscription-end-${u.id}`}>
+                    {subscriptionEnd && Number.isFinite(subscriptionEnd.getTime()) ? `End date · ${subscriptionEnd.toLocaleDateString()}` : 'No subscription end date'}
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-[11px] text-[#687484]" data-testid={`text-account-contacts-${u.id}`}>{u.contactCount ?? 0}</td>
+                <td className="px-4 py-3 text-[11px] text-[#687484]" data-testid={`text-account-campaigns-${u.id}`}>{u.executedCampaignCount ?? 0}</td>
+                <td className="px-4 py-3 text-right">
+                  <div className="inline-flex gap-1">
+                    <Button variant="outline" title={u.active ? 'Deactivate account' : 'Activate account'} aria-label={u.active ? 'Deactivate account' : 'Activate account'} className="min-h-8 px-2" testId={`button-toggle-account-${u.id}`} disabled={update.isPending} onClick={() => setActive(u)}><Power className="h-3.5 w-3.5"/></Button>
+                    <Button variant="danger" title="Soft-delete account" aria-label="Soft-delete account" className="min-h-8 px-2" testId={`button-delete-account-${u.id}`} disabled={remove.isPending} onClick={() => softDelete(u)}><Trash2 className="h-3.5 w-3.5"/></Button>
+                  </div>
+                </td>
+              </tr>;
+            })}
+            {!q.data?.items.length && <tr><td colSpan={7} className="px-5 py-16 text-center"><div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-[#f1f4f7] text-[#778392]"><Search className="h-4 w-4"/></div><div className="mt-3 text-[13px] font-semibold">No matching accounts</div><div className="mt-1 text-[11px] text-[#7d8794]">Try another search or status filter.</div></td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex items-center justify-between border-t border-[#e8edf1] px-5 py-3">
+        <span className="text-[11px] text-[#7d8794]">{q.data?.total || 0} accounts</span>
+        <div className="flex items-center gap-2">
+          <Button variant="quiet" className="min-h-8 px-2" testId="button-page-previous" disabled={page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}><ChevronLeft className="h-4 w-4"/>Previous</Button>
+          <span className="mono text-[10px] text-[#687484]">{page} / {totalPages}</span>
+          <Button variant="quiet" className="min-h-8 px-2" testId="button-page-next" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next<ChevronRight className="h-4 w-4"/></Button>
+        </div>
+      </div>
+    </Panel>}
     <ConfirmActionDialog
       open={Boolean(pendingAdminAction)}
       title={pendingAdminAction?.kind === 'delete' ? 'Soft-delete this account?' : pendingAdminAction?.nextActive ? 'Activate this account?' : 'Deactivate this account?'}
