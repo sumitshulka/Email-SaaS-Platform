@@ -46,6 +46,11 @@ function firstNonEmpty(values: string[] | null | undefined): string[] {
   return (values ?? []).filter((value) => typeof value === "string" && value.trim());
 }
 
+export function prefixReplySubject(subject: string): string {
+  const base = subject.trim().replace(/^(?:re:\s*)+/i, "").trim();
+  return base ? `Re: ${base}` : "Re:";
+}
+
 export function normalizeCampaignVariantValues(campaign: {
   subject: string;
   subjectVariants?: string[] | null;
@@ -92,6 +97,13 @@ export function assignCampaignVariants(
     };
   }
   return assignment;
+}
+
+export function inheritFollowUpSubjectAssignment(
+  followUpAssignment: CampaignVariantAssignment,
+  sourceAssignment: CampaignVariantAssignment,
+): CampaignVariantAssignment {
+  return { ...followUpAssignment, subject: sourceAssignment.subject };
 }
 
 function recipientSlot(

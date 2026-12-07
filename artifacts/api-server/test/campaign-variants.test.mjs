@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   assignCampaignVariants,
+  inheritFollowUpSubjectAssignment,
   normalizeCampaignVariantValues,
+  prefixReplySubject,
   summarizeCampaignVariantResults,
 } from "../src/lib/campaign-variants.ts";
 
@@ -53,6 +55,21 @@ describe("campaign content tests", () => {
         signature: [],
       },
     );
+  });
+
+  it("adds one reply prefix without changing the source subject", () => {
+    assert.equal(prefixReplySubject("  New product notes  "), "Re: New product notes");
+    assert.equal(prefixReplySubject("re: New product notes"), "Re: New product notes");
+    assert.equal(prefixReplySubject("Re: Re: New product notes"), "Re: New product notes");
+  });
+
+  it("keeps each follow-up recipient on the source campaign subject assignment", () => {
+    const source = assignCampaignVariants("source", "contact-1", variants, limits);
+    const followUp = assignCampaignVariants("follow-up", "contact-1", variants, limits);
+    const inherited = inheritFollowUpSubjectAssignment(followUp, source);
+    assert.deepEqual(inherited.subject, source.subject);
+    assert.deepEqual(inherited.greeting, followUp.greeting);
+    assert.deepEqual(inherited.signature, followUp.signature);
   });
 
   it("summarizes assignment and SMTP outcomes without implying engagement or inbox delivery", () => {

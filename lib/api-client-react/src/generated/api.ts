@@ -68,6 +68,8 @@ import type {
   CampaignDeliveryReport,
   CampaignEmailAssistInput,
   CampaignEmailAssistResponse,
+  CampaignFollowUpContentInput,
+  CampaignFollowUpContentResponse,
   CampaignHistory,
   CampaignInput,
   CampaignObjectStorageSettings,
@@ -14920,6 +14922,95 @@ export const useCreateCampaignFollowUp = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getCreateCampaignFollowUpMutationOptions(options));
+    }
+
+export const getGenerateCampaignFollowUpContentUrl = (campaignId: string,) => {
+
+
+
+
+  return `/api/campaigns/${campaignId}/follow-up-content`
+}
+
+/**
+ * @summary Generate follow-up email body from an owned completed campaign
+ */
+export const generateCampaignFollowUpContent = async (campaignId: string,
+    campaignFollowUpContentInput: CampaignFollowUpContentInput, options?: Parameters<typeof customFetch>[1]): Promise<CampaignFollowUpContentResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<CampaignFollowUpContentResponse>(getGenerateCampaignFollowUpContentUrl(campaignId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(campaignFollowUpContentInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateCampaignFollowUpContentMutationKey = () => ['generateCampaignFollowUpContent'] as const;
+
+export const getGenerateCampaignFollowUpContentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateCampaignFollowUpContent>>, TError,GenerateCampaignFollowUpContentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateCampaignFollowUpContent>>, TError,GenerateCampaignFollowUpContentMutationVariables, TContext> => {
+
+const mutationKey = getGenerateCampaignFollowUpContentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateCampaignFollowUpContent>>, GenerateCampaignFollowUpContentMutationVariables> = (props) => {
+          const {campaignId,data} = props ?? {};
+
+          return  generateCampaignFollowUpContent(campaignId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateCampaignFollowUpContentMutationResult = NonNullable<Awaited<ReturnType<typeof generateCampaignFollowUpContent>>>
+    export type GenerateCampaignFollowUpContentMutationBody = BodyType<CampaignFollowUpContentInput>
+    export type GenerateCampaignFollowUpContentMutationError = ErrorType<void>
+    export type GenerateCampaignFollowUpContentMutationVariables = {campaignId: string;data: BodyType<CampaignFollowUpContentInput>}
+
+    /**
+ * @summary Generate follow-up email body from an owned completed campaign
+ */
+export const useGenerateCampaignFollowUpContent = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateCampaignFollowUpContent>>, TError,GenerateCampaignFollowUpContentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateCampaignFollowUpContent>>,
+        TError,
+        GenerateCampaignFollowUpContentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateCampaignFollowUpContentMutationOptions(options));
     }
 
 export const getSetCampaignPausedUrl = (campaignId: string,) => {

@@ -210,7 +210,9 @@ import {
 } from "../lib/profanity-filter";
 import {
   assignCampaignVariants,
+  inheritFollowUpSubjectAssignment,
   normalizeCampaignVariantValues,
+  prefixReplySubject,
   summarizeCampaignVariantResults,
 } from "../lib/campaign-variants";
 import {
@@ -6577,6 +6579,8 @@ router.post(
       res.status(409).json({ error: "Follow-ups can only be created from queued or completed campaigns.", code: "CAMPAIGN_NOT_FOLLOW_UP_ELIGIBLE" });
       return;
     }
+    const followUpSubjects = normalizeCampaignVariantValues(source).subject
+      .map(prefixReplySubject);
     const child = await db.transaction(async tx => {
     const [created] = await tx.insert(emailCampaignsTable).values({
       userId,
@@ -6587,8 +6591,8 @@ router.post(
       listIds: campaignListIds(source),
       name: `${source.name} — Follow-up`.slice(0, 160),
       objective: source.objective,
-      subject: source.subject,
-      subjectVariants: source.subjectVariants,
+      subject: followUpSubjects[0]!,
+      subjectVariants: followUpSubjects,
       greetingVariants: source.greetingVariants,
       signatureVariants: source.signatureVariants,
       textBody: source.textBody,
@@ -6672,6 +6676,19 @@ router.patch(
       greeting: parsed.data.greetingVariants ?? campaignBeforeUpdate.greetingVariants,
       signature: parsed.data.signatureVariants ?? campaignBeforeUpdate.signatureVariants,
     });
+    if (
+      campaignBeforeUpdate.parentCampaignId &&
+      subjectVariantsChanged &&
+      JSON.stringify(effectiveVariants.subject) !== JSON.stringify(
+        normalizeCampaignVariantValues(campaignBeforeUpdate).subject,
+      )
+    ) {
+      res.status(409).json({
+        error: "A follow-up must keep the original recipient subject variant with its Re: prefix.",
+        code: "FOLLOW_UP_SUBJECT_LOCKED",
+      });
+      return;
+    }
     const changedVariantCounts = cleanedVariantValues({
       subject: subjectVariantsChanged ? effectiveVariants.subject : [],
       greeting:
@@ -7289,6 +7306,37 @@ router.post(
       const eligibleRecipients = campaign.parentCampaignId
         ? eligibleMemberships
         : isOpen ? eligibleMemberships : uniqueCampaignRecipients(eligibleMemberships, listIds);
+      const sourceRecipients = campaign.parentCampaignId
+        ? await tx.select({
+          contactId: emailCampaignRecipientsTable.contactId,
+          email: emailCampaignRecipientsTable.email,
+          variantAssignment: emailCampaignRecipientsTable.variantAssignment,
+        }).from(emailCampaignRecipientsTable).where(and(
+          eq(emailCampaignRecipientsTable.userId, userId),
+          eq(emailCampaignRecipientsTable.campaignId, campaign.parentCampaignId),
+        ))
+        : [];
+      const sourceAssignmentByContact = new Map(
+        sourceRecipients
+          .filter((recipient) => recipient.contactId)
+          .map((recipient) => [recipient.contactId!, recipient.variantAssignment]),
+      );
+      const sourceAssignmentByEmail = new Map(
+        sourceRecipients.map((recipient) => [
+          recipient.email.trim().toLowerCase(),
+          recipient.variantAssignment,
+        ]),
+      );
+      const followUpAssignments = eligibleRecipients.map((recipient) =>
+        sourceAssignmentByContact.get(isOpen ? "" : recipient.id) ??
+        sourceAssignmentByEmail.get(recipient.email.trim().toLowerCase()),
+      );
+      if (
+        campaign.parentCampaignId &&
+        followUpAssignments.some((assignment) => !assignment)
+      ) {
+        return { error: "followup_assignment_missing" as const };
+      }
       if (isOpen) {
         // Enforce against the entire upload, not just its currently eligible subset.
         const uploaded = await tx.select().from(openCampaignAudienceTable).where(and(
@@ -7331,23 +7379,29 @@ router.post(
       if (!queuedCampaign) return { error: "not_draft" as const };
 
       await tx.insert(emailCampaignRecipientsTable).values(
-        eligibleRecipients.map((recipient) => ({
+        eligibleRecipients.map((recipient, index) => ({
           campaignId: campaign.id,
           userId,
           contactId: isOpen ? null : recipient.id,
           email: recipient.email,
           firstName: recipient.firstName,
           lastName: recipient.lastName,
-          variantAssignment: assignCampaignVariants(
-            campaign.id,
-            recipient.id,
-            variants,
-            {
-              subject: settings.subjectVariantMinimum,
-              greeting: settings.greetingVariantMinimum,
-              signature: settings.signatureVariantMinimum,
-            },
-          ),
+          variantAssignment: (() => {
+            const assignment = assignCampaignVariants(
+              campaign.id,
+              recipient.id,
+              variants,
+              {
+                subject: settings.subjectVariantMinimum,
+                greeting: settings.greetingVariantMinimum,
+                signature: settings.signatureVariantMinimum,
+              },
+            );
+            const original = followUpAssignments[index];
+            return original
+              ? inheritFollowUpSubjectAssignment(assignment, original)
+              : assignment;
+          })(),
           nextAttemptAt: scheduledAt,
         })),
       );
@@ -7364,6 +7418,11 @@ router.post(
         res.status(400).json({ error: outcome.message, code: "PLACEHOLDER_FALLBACK_REQUIRED" });
       } else if (outcome.error === "followup_audience") {
         res.status(409).json({ error: outcome.message, code: "FOLLOW_UP_AUDIENCE_INVALID" });
+      } else if (outcome.error === "followup_assignment_missing") {
+        res.status(409).json({
+          error: "A recipient subject assignment from the original campaign could not be found. Refresh the draft before queueing this follow-up.",
+          code: "FOLLOW_UP_SUBJECT_ASSIGNMENT_MISSING",
+        });
       } else if (outcome.error === "followup_parent_pending") {
         res.status(409).json({ error: "A follow-up can be queued only after the primary campaign has completed.", code: "FOLLOW_UP_PRIMARY_NOT_COMPLETED" });
       } else if (outcome.error === "followup_too_early") {

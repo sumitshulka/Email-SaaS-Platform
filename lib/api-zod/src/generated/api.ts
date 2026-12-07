@@ -8492,6 +8492,39 @@ export const CreateCampaignFollowUpResponse = zod.object({
 
 
 /**
+ * @summary Generate follow-up email body from an owned completed campaign
+ */
+export const GenerateCampaignFollowUpContentParams = zod.object({
+  "campaignId": zod.coerce.string().uuid()
+})
+
+export const generateCampaignFollowUpContentBodyMaxWordsDefault = 150;
+
+export const GenerateCampaignFollowUpContentBody = zod.object({
+  "maxWords": zod.union([zod.literal(50),zod.literal(100),zod.literal(150),zod.literal(200)]).default(generateCampaignFollowUpContentBodyMaxWordsDefault)
+})
+
+export const generateCampaignFollowUpContentResponseBodyMax = 10000;
+
+export const generateCampaignFollowUpContentResponseUsageTotalMin = 0;
+
+export const generateCampaignFollowUpContentResponseUsageUsedMin = 0;
+
+export const generateCampaignFollowUpContentResponseUsageRemainingMin = 0;
+
+
+
+export const GenerateCampaignFollowUpContentResponse = zod.object({
+  "body": zod.string().min(1).max(generateCampaignFollowUpContentResponseBodyMax),
+  "usage": zod.object({
+  "total": zod.number().int().min(generateCampaignFollowUpContentResponseUsageTotalMin),
+  "used": zod.number().int().min(generateCampaignFollowUpContentResponseUsageUsedMin),
+  "remaining": zod.number().int().min(generateCampaignFollowUpContentResponseUsageRemainingMin)
+})
+})
+
+
+/**
  * @summary Pause, resume, or update the automatic resume time for an active campaign
  */
 export const SetCampaignPausedParams = zod.object({

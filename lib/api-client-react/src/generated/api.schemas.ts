@@ -6098,6 +6098,29 @@ export interface CampaignEmailAssistResponse {
   usage: SubscriptionAddOnMetric;
 }
 
+export type CampaignFollowUpContentInputMaxWords = typeof CampaignFollowUpContentInputMaxWords[keyof typeof CampaignFollowUpContentInputMaxWords];
+
+
+export const CampaignFollowUpContentInputMaxWords = {
+  NUMBER_50: 50,
+  NUMBER_100: 100,
+  NUMBER_150: 150,
+  NUMBER_200: 200,
+} as const;
+
+export interface CampaignFollowUpContentInput {
+  maxWords: CampaignFollowUpContentInputMaxWords;
+}
+
+export interface CampaignFollowUpContentResponse {
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  body: string;
+  usage: SubscriptionAddOnMetric;
+}
+
 export interface ContactUploadSettings {
   /** @minimum 1 */
   maxFileSizeMb: number;

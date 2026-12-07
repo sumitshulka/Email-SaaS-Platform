@@ -30,7 +30,7 @@ import {
   getGetGmailMailboxConnectionQueryKey, useDisconnectGmailMailbox, useRescheduleCampaign, useCancelPausedCampaign,
   useGetGmailMailboxConnection, useRescanRecentGmailMessages, useStartGmailMailboxConnection,
   useSyncGmailMailboxNow, useCheckSenderMailbox,
-  getListContactOptionsQueryKey, getListContactsQueryKey, getListContactSegmentsQueryKey, getListContactTagsQueryKey, useCreateCampaign, useCreateCampaignFollowUp, useCreateContact, useCreateContactList, useCreateContactSegment, useListCompanies,
+  getListContactOptionsQueryKey, getListContactsQueryKey, getListContactSegmentsQueryKey, getListContactTagsQueryKey, useCreateCampaign, useCreateCampaignFollowUp, useGenerateCampaignFollowUpContent, useCreateContact, useCreateContactList, useCreateContactSegment, useListCompanies,
   useDeleteCampaign, useDeleteContact, useDeleteContactList, useDeleteContactSegment, useGetCampaignDashboard, useGetCampaignRecipientSummary, useGetCampaignVariantLimits, useGetSubscriptionAddOns, useListCampaignReplies, useSetCampaignPaused, useRetryUnknownCampaignDeliveries,
   useGetCampaignHistory, useGetContactEmailHistory, useGetContactFilterOptions, useGetCampaignAttachmentAvailability, useListCampaigns, useListContactLists, useListContactOptions, useListContacts, useListTenantSendingAccounts, usePreviewCampaign, useSendCampaign,
   useCreateTenantSendingAccount, useDeleteTenantSendingAccount, useSetPrimaryTenantSendingAccount, useUpdateTenantSendingAccount,
@@ -1995,7 +1995,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     },
   });
   const campaignPdfUploadAvailable = attachmentAvailabilityQuery.data?.available === true;
-  const create = useCreateCampaign(); const createFollowUp = useCreateCampaignFollowUp(); const update = useUpdateCampaign(); const remove = useDeleteCampaign(); const send = useSendCampaign(); const pauseCampaign = useSetCampaignPaused();
+  const create = useCreateCampaign(); const createFollowUp = useCreateCampaignFollowUp(); const generateFollowUpContent = useGenerateCampaignFollowUpContent(); const update = useUpdateCampaign(); const remove = useDeleteCampaign(); const send = useSendCampaign(); const pauseCampaign = useSetCampaignPaused();
   const rescheduleCampaign = useRescheduleCampaign();
   const cancelPausedCampaign = useCancelPausedCampaign();
   const previewCampaign = usePreviewCampaign();
@@ -2003,10 +2003,13 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
   const [editing, setEditing] = useState<CampaignSummary | null | undefined>(undefined); const [form, setForm] = useState<CampaignForm>(blankCampaign);
   const [growAiPlannerOpen, setGrowAiPlannerOpen] = useState(() => createPage && new URLSearchParams(window.location.search).get('growai') === '1');
   const [growAiAccessState, setGrowAiAccessState] = useState<'unchecked' | 'allowed' | 'denied'>('unchecked');
+  const [followUpMenuCampaignId, setFollowUpMenuCampaignId] = useState<string | null>(null);
+  const [followUpAiPending, setFollowUpAiPending] = useState<string | null>(null);
   const [campaignStep, setCampaignStep] = useState(0);
   const [campaignStepError, setCampaignStepError] = useState('');
   const [audienceType, setAudienceType] = useState<CampaignAudienceType>(() => createPage && new URLSearchParams(window.location.search).get('audience') === 'open' ? 'open' : 'standard');
   const isOpen = audienceType === 'open';
+  const isFollowUpCampaign = Boolean(editing?.parentCampaignId);
   const openAllowanceQuery = useGetOpenCampaignAllowance({ query: { queryKey: getGetOpenCampaignAllowanceQueryKey(), staleTime: 0 } });
   const openAllowance = openAllowanceQuery.data;
   const openEnabled = openCampaignsEnabled(openAllowance);
@@ -2146,6 +2149,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     aiAssistBalance &&
     aiAssistBalance.remaining > 0,
   );
+  const aiAssistPlanEligible = addOnCreditsQuery.data?.eligible === true;
   useEffect(() => {
     if (!createPage || !growAiPlannerOpen) {
       setGrowAiAccessState('unchecked');
@@ -2386,7 +2390,44 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     setPreviewError(null);
     setForm(current => ({ ...current, listIds: type === 'standard' && activeLists[0]?.id ? [activeLists[0].id] : [], excludedContactIds: [], openRecipients: [] }));
   };
-  const openEdit = (campaign: CampaignSummary) => { dismiss(); setCampaignContentError(null); setAttachmentError(''); setCampaignStepError(''); setCampaignStep(0); setEditing(campaign); setAudienceType(isOpenCampaign(campaign) ? 'open' : 'standard'); openAudienceInitializedFor.current = null; setOpenPreviewEmail(''); const listIds = campaign.listIds?.length ? [...campaign.listIds] : campaign.listId ? [campaign.listId] : []; setForm({ name: campaign.name, objective: campaign.objective ?? '', subjectVariants: campaign.subjectVariants?.length ? [...campaign.subjectVariants] : [campaign.subject], greetingVariants: campaign.greetingVariants?.length ? [...campaign.greetingVariants] : [''], signatureVariants: campaign.signatureVariants?.length ? [...campaign.signatureVariants] : [''], textBody: campaign.textBody, htmlBody: campaign.htmlBody ?? plainTextToHtml(campaign.textBody), listIds, senderAccountId: campaign.senderAccountId ?? primarySenderAccountId, excludedContactIds: campaign.excludedContactIds ?? [], attachments: campaign.attachments ?? [], openRecipients: [], placeholderFallbacks: { ...(campaign.placeholderFallbacks ?? {}) } }); setCampaignReviewListId(listIds[0] ?? ''); setCampaignReviewPage(1); setCampaignReviewSearch(''); setPlaceholderTarget({ field: 'subjectVariants', index: 0 }); setCampaignListSearch(''); setShowSelectedCampaignLists(false); setSampleContactId(''); setPreviewState(null); setPreviewError(null); };
+  const openEdit = (campaign: CampaignSummary) => { dismiss(); setCampaignContentError(null); setAttachmentError(''); setCampaignStepError(''); setCampaignStep(0); setEditing(campaign); setAudienceType(isOpenCampaign(campaign) ? 'open' : 'standard'); openAudienceInitializedFor.current = null; setOpenPreviewEmail(''); const listIds = campaign.listIds?.length ? [...campaign.listIds] : campaign.listId ? [campaign.listId] : []; setForm({ name: campaign.name, objective: campaign.objective ?? '', subjectVariants: campaign.subjectVariants?.length ? [...campaign.subjectVariants] : [campaign.subject], greetingVariants: campaign.greetingVariants?.length ? [...campaign.greetingVariants] : [''], signatureVariants: campaign.signatureVariants?.length ? [...campaign.signatureVariants] : [''], textBody: campaign.textBody, htmlBody: campaign.htmlBody ?? plainTextToHtml(campaign.textBody), listIds, senderAccountId: campaign.senderAccountId ?? primarySenderAccountId, excludedContactIds: campaign.excludedContactIds ?? [], attachments: campaign.attachments ?? [], openRecipients: [], placeholderFallbacks: { ...(campaign.placeholderFallbacks ?? {}) } }); setCampaignReviewListId(listIds[0] ?? ''); setCampaignReviewPage(1); setCampaignReviewSearch(''); setPlaceholderTarget({ field: campaign.parentCampaignId ? 'greetingVariants' : 'subjectVariants', index: 0 }); setCampaignListSearch(''); setShowSelectedCampaignLists(false); setSampleContactId(''); setPreviewState(null); setPreviewError(null); };
+  const createCampaignFollowUp = (source: CampaignSummary, withGrowAI: boolean) => {
+    setFollowUpMenuCampaignId(null);
+    if (withGrowAI) setFollowUpAiPending(source.id);
+    createFollowUp.mutate({ campaignId: source.id }, {
+      onSuccess: async followUp => {
+        refresh();
+        openEdit(followUp);
+        if (!withGrowAI) {
+          setNotice({ kind: 'success', text: 'Follow-up draft created. Its subject stays in the original thread, and recipients are rechecked for unsubscribe and bounce status when queued.' });
+          return;
+        }
+        setNotice({ kind: 'success', text: 'Follow-up draft created. GrowAI is preparing a new message body from the original campaign; the subject and audience stay fixed.' });
+        try {
+          const response = await generateFollowUpContent.mutateAsync({
+            campaignId: followUp.id,
+            data: { maxWords: 150 },
+          });
+          await qc.invalidateQueries({ queryKey: getGetSubscriptionAddOnsQueryKey() });
+          setForm(current => ({
+            ...current,
+            textBody: response.body,
+            htmlBody: plainTextToHtml(response.body),
+          }));
+          setCampaignStep(2);
+          setNotice({ kind: 'success', text: 'GrowAI prepared a follow-up body. Review it with the locked Re: subject, then save the draft to approve it.' });
+        } catch (error) {
+          setNotice({ kind: 'error', text: `The follow-up draft is safe with its original content, but GrowAI could not prepare new copy. ${mutationError(error)}` });
+        } finally {
+          setFollowUpAiPending(null);
+        }
+      },
+      onError: error => {
+        setFollowUpAiPending(null);
+        setNotice({ kind: 'error', text: mutationError(error) });
+      },
+    });
+  };
   const uploadCampaignAttachment = async (file: File) => {
     setAttachmentError('');
     if (!campaignPdfUploadAvailable) {
@@ -2484,6 +2525,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     });
   };
   const insertPlaceholder = (field: CampaignVariantField, index: number, token: string) => {
+    if (isFollowUpCampaign && field === 'subjectVariants') return;
     if (field === 'subjectVariants' && index === 0) {
       const input = subjectInputRef.current;
       const currentSubject = form.subjectVariants[0] ?? '';
@@ -2734,8 +2776,9 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
             isExistingDraft={Boolean(editingOpenId)}
             followUp={Boolean(editing?.parentCampaignId)}
           />}
-          {campaignStep === 1 && !isOpen && <fieldset className="min-w-0 sm:col-span-2">
+          {campaignStep === 1 && !isOpen && <fieldset disabled={isFollowUpCampaign} className={cx('min-w-0 sm:col-span-2', isFollowUpCampaign && 'opacity-75')}>
             <legend className={labelClass}>Target lists</legend>
+            {isFollowUpCampaign && <p role="status" data-testid="notice-follow-up-standard-audience" className="mb-3 rounded-md border border-[#d7e4f3] bg-[#f3f8fd] px-3 py-2.5 text-[11px] leading-5 text-[#3f5872]">This follow-up keeps the original campaign’s recipient list. Unsubscribed and bounced contacts are checked again when it is queued.</p>}
             <div className="overflow-hidden rounded-md border border-[#d8dde4] bg-white">
               <div className="border-b border-[#e9edf0] bg-[#fbfcfd] p-2">
                 <div className="flex items-center justify-between gap-2">
@@ -2854,16 +2897,16 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
           </div>}
         </section>}
          <section hidden={campaignStep !== 2} data-testid="campaign-subject-variants" className="space-y-3 rounded-lg border border-[#dce4e9] bg-[#f8fafc] p-4">
-           <div><h3 className="text-[12px] font-semibold text-[#344154]">Subject line variants</h3><p className="mt-1 text-[11px] leading-5 text-[#687587]">Create alternative subject lines for a recipient-level test. Placeholders such as a contact’s first name are supported.</p></div>
+           <div><h3 className="text-[12px] font-semibold text-[#344154]">Subject line variants</h3><p className="mt-1 text-[11px] leading-5 text-[#687587]">{isFollowUpCampaign ? 'Locked to the recipient’s original subject variant with one Re: prefix, preserving the reply thread.' : 'Create alternative subject lines for a recipient-level test. Placeholders such as a contact’s first name are supported.'}</p></div>
            <div className="space-y-2">
              {form.subjectVariants.map((value, index) => <div key={`subject-${index}`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                <label className="block"><span className={labelClass}>Subject option {index + 1}{index === 0 ? ' · required' : ''}</span><input ref={index === 0 ? subjectInputRef : undefined} data-testid={index === 0 ? 'input-campaign-subject' : `input-campaign-subject-variant-${index + 1}`} className={inputClass} value={value} onFocus={() => setPlaceholderTarget({ field: 'subjectVariants', index })} onChange={event => updateVariant('subjectVariants', index, event.target.value)} placeholder="A concise subject your audience will recognize" required={campaignStep === 2 && index === 0} maxLength={200}/></label>
-               <button type="button" data-testid={`button-remove-subject-variant-${index + 1}`} aria-label={`Remove subject option ${index + 1}`} onClick={() => removeVariant('subjectVariants', index)} disabled={form.subjectVariants.length === 1} className="min-h-10 rounded-md border border-[#d8dde4] bg-white px-3 text-[11px] font-medium text-[#536172] hover:bg-[#f5f8fb] disabled:opacity-40">Remove</button>
+                <label className="block"><span className={labelClass}>Subject option {index + 1}{index === 0 ? ' · required' : ''}</span><input ref={index === 0 ? subjectInputRef : undefined} data-testid={index === 0 ? 'input-campaign-subject' : `input-campaign-subject-variant-${index + 1}`} className={`${inputClass} disabled:cursor-not-allowed disabled:bg-[#f1f3f5] disabled:text-[#697684]`} value={value} onFocus={() => setPlaceholderTarget({ field: 'subjectVariants', index })} onChange={event => updateVariant('subjectVariants', index, event.target.value)} placeholder="A concise subject your audience will recognize" required={campaignStep === 2 && index === 0} maxLength={200} disabled={isFollowUpCampaign}/></label>
+               <button type="button" data-testid={`button-remove-subject-variant-${index + 1}`} aria-label={`Remove subject option ${index + 1}`} onClick={() => removeVariant('subjectVariants', index)} disabled={isFollowUpCampaign || form.subjectVariants.length === 1} className="min-h-10 rounded-md border border-[#d8dde4] bg-white px-3 text-[11px] font-medium text-[#536172] hover:bg-[#f5f8fb] disabled:opacity-40">Remove</button>
              </div>)}
            </div>
            <div className="flex flex-wrap items-center justify-between gap-2">
-             <p role="status" className="text-[11px] leading-5 text-[#687587]">{form.subjectVariants.filter(value => value.trim()).length < variantLimits.subject.minimum ? `A test starts at ${variantLimits.subject.minimum} non-empty options. Until then, the first option is used for everyone.` : 'Recipients are assigned one stable subject option for this campaign.'}</p>
-             <button type="button" data-testid="button-add-subject-variant" onClick={() => addVariant('subjectVariants')} disabled={form.subjectVariants.length >= variantLimits.subject.maximum} className="min-h-9 rounded-md border border-[#c9d7e5] bg-white px-3 text-[11px] font-semibold text-[#245b9b] hover:bg-[#f2f7fc] disabled:cursor-not-allowed disabled:opacity-45">Add subject option</button>
+             <p role="status" className="text-[11px] leading-5 text-[#687587]">{isFollowUpCampaign ? 'Recipients keep the subject variant they received in the original campaign.' : form.subjectVariants.filter(value => value.trim()).length < variantLimits.subject.minimum ? `A test starts at ${variantLimits.subject.minimum} non-empty options. Until then, the first option is used for everyone.` : 'Recipients are assigned one stable subject option for this campaign.'}</p>
+             {!isFollowUpCampaign && <button type="button" data-testid="button-add-subject-variant" onClick={() => addVariant('subjectVariants')} disabled={form.subjectVariants.length >= variantLimits.subject.maximum} className="min-h-9 rounded-md border border-[#c9d7e5] bg-white px-3 text-[11px] font-semibold text-[#245b9b] hover:bg-[#f2f7fc] disabled:cursor-not-allowed disabled:opacity-45">Add subject option</button>}
            </div>
          </section>
           <section hidden={campaignStep !== 2} data-testid="campaign-greeting-variants" className="space-y-3 rounded-lg border border-[#dce4e9] bg-[#f8fafc] p-4">
@@ -3078,7 +3121,14 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
           <td className="px-4 py-4"><div className="flex items-center gap-2 text-[11px]"><span className="font-semibold text-[#397050]">{campaign.delivered.toLocaleString()} accepted</span><span className="text-[#c1c7cd]">/</span><span className="text-[#a85f2a]">{campaign.bounced.toLocaleString()} rejected / failed</span></div><div className="mt-1 text-[10px] text-[#8a95a1]">SMTP acceptance does not confirm inbox delivery · provider bounce/failure reports count as rejected / failed · {campaign.suppressed.toLocaleString()} suppressed · {campaign.unknown.toLocaleString()} unknown · {campaign.queued.toLocaleString()} queued</div></td>
           <td className="px-4 py-4 text-[10px] leading-5 text-[#7b8794]"><span className="block">Start {campaign.scheduledAt || campaign.queuedAt ? formatDate(campaign.scheduledAt || campaign.queuedAt) : '—'}</span><span className="block">End {campaign.completedAt ? formatDate(campaign.completedAt) : '—'}</span>{campaign.pausedAt && <span data-testid={`text-campaign-resume-at-${campaign.id}`} className="block font-semibold text-[#a95218]">{campaign.resumeAt ? `Resume ${formatDate(campaign.resumeAt)}` : 'No automatic resume'}</span>}</td>
             <td className="px-5 py-4"><div className="flex justify-end gap-1">
-              {(campaign.status === 'queued' || campaign.status === 'completed') && <CampaignActionIcon label="Create follow-up draft" icon={<CirclePlus className="h-4 w-4"/>} testId={`button-follow-up-campaign-${campaign.id}`} disabled={createFollowUp.isPending} onClick={() => createFollowUp.mutate({ campaignId: campaign.id }, { onSuccess: followUp => { refresh(); openEdit(followUp); setNotice({ kind: 'success', text: 'Follow-up draft created. Its schedule must be at least 24 hours after the primary campaign completes.' }); }, onError: error => setNotice({ kind: 'error', text: mutationError(error) }) })}/>}
+              {(campaign.status === 'queued' || campaign.status === 'completed') && <div className="relative" aria-expanded={followUpMenuCampaignId === campaign.id}>
+                <CampaignActionIcon label="Create follow-up draft" icon={<CirclePlus className="h-4 w-4"/>} testId={`button-follow-up-campaign-${campaign.id}`} disabled={createFollowUp.isPending || followUpAiPending !== null} onClick={() => setFollowUpMenuCampaignId(current => current === campaign.id ? null : campaign.id)}/>
+                {followUpMenuCampaignId === campaign.id && <div role="menu" aria-label={`Follow-up setup for ${campaign.name}`} data-testid={`menu-follow-up-campaign-${campaign.id}`} className="absolute right-0 top-full z-30 mt-1 w-64 rounded-xl border border-[#dce4eb] bg-white p-1.5 shadow-[0_12px_32px_rgba(27,41,58,.16)]">
+                  <button type="button" role="menuitem" data-testid={`button-follow-up-manual-${campaign.id}`} disabled={createFollowUp.isPending || followUpAiPending !== null} onClick={() => createCampaignFollowUp(campaign, false)} className="w-full rounded-lg px-3 py-2.5 text-left text-[11px] font-semibold text-[#344154] hover:bg-[#f4f7fa] disabled:cursor-not-allowed disabled:opacity-50">Manual Setup<span className="mt-0.5 block text-[10px] font-normal leading-4 text-[#7a8795]">Open a copy of the campaign for editing.</span></button>
+                  {aiAssistPlanEligible && <button type="button" role="menuitem" data-testid={`button-follow-up-growai-${campaign.id}`} disabled={!aiAssistAvailable || campaign.status !== 'completed' || createFollowUp.isPending || followUpAiPending !== null} onClick={() => createCampaignFollowUp(campaign, true)} title={campaign.status !== 'completed' ? 'Available after the original campaign completes.' : !aiAssistAvailable ? 'No AI Email Assist credits remain.' : undefined} className="w-full rounded-lg px-3 py-2.5 text-left text-[11px] font-semibold text-[#2d725b] hover:bg-[#eff6f0] disabled:cursor-not-allowed disabled:opacity-50">Setup with GrowAI<span className="mt-0.5 block text-[10px] font-normal leading-4 text-[#7a8795]">{campaign.status !== 'completed' ? 'Available after the original campaign completes.' : !aiAssistAvailable ? 'No AI Email Assist credits remain.' : 'Generate a fresh body from the original campaign.'}</span></button>}
+                  {addOnCreditsQuery.isLoading && <p role="status" className="px-3 py-2 text-[10px] text-[#7a8795]">Checking GrowAI access…</p>}
+                </div>}
+              </div>}
               {campaign.status === 'queued' && campaign.scheduledAt && new Date(campaign.scheduledAt).getTime() > Date.now() && !campaign.pausedAt && !maintenancePaused && <CampaignActionIcon label="Reschedule campaign" icon={<Clock3 className="h-4 w-4"/>} testId={`button-reschedule-campaign-${campaign.id}`} disabled={rescheduleCampaign.isPending} onClick={() => openReschedule(campaign)}/>}
               {(campaign.status === 'queued' || campaign.status === 'sending') && !maintenancePaused && (campaign.pausedAt ? <>
                 <CampaignActionIcon label="Change resume time" icon={<Clock3 className="h-4 w-4"/>} testId={`button-list-edit-resume-time-${campaign.id}`} disabled={pauseCampaign.isPending} onClick={() => setPauseTarget(campaign)}/>

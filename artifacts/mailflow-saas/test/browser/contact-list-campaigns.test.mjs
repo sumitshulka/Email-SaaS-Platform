@@ -1601,6 +1601,92 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
     }
   });
 
+  it('offers GrowAI for completed follow-ups and keeps the reply subject locked', async () => {
+    aiAssistPlanEligible = true;
+    aiAssistCreditsRemaining = 1;
+    aiAssistCreditsTotal = 1;
+    const source = campaigns[0];
+    const original = {
+      ...source,
+      subjectVariants: [...(source.subjectVariants ?? [])],
+      greetingVariants: [...(source.greetingVariants ?? [])],
+      signatureVariants: [...(source.signatureVariants ?? [])],
+    };
+    Object.assign(source, {
+      status: 'completed',
+      completedAt: date,
+      subject: 'A useful project update',
+      subjectVariants: ['A useful project update', 'Your project update'],
+      greetingVariants: ['Hello {{firstName}},', 'Hi {{firstName}},'],
+      signatureVariants: ['Best, The Team', 'Regards, The Team'],
+      textBody: 'Here is the original campaign message with its offer and next step.',
+      htmlBody: '<p>Here is the original campaign message with its offer and next step.</p>',
+    });
+    const followUp = {
+      ...campaign('browser-follow-up-generated', `${source.name} — Follow-up`, [listOneId]),
+      parentCampaignId: source.id,
+      campaignType: 'follow_up',
+      objective: source.objective,
+      subject: 'Re: A useful project update',
+      subjectVariants: ['Re: A useful project update', 'Re: Your project update'],
+      greetingVariants: source.greetingVariants,
+      signatureVariants: source.signatureVariants,
+      textBody: source.textBody,
+      htmlBody: source.htmlBody,
+    };
+    const writeCount = campaignUpdates.length;
+    const contentRequests = [];
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      await installApiFixtures(context);
+      const page = await context.newPage();
+      const pageErrors = [];
+      page.on('pageerror', error => pageErrors.push(error.message));
+      await page.route('**/api/campaigns/browser-campaign-one/follow-ups', async route => {
+        await route.fulfill({ status: 201, json: followUp });
+      });
+      await page.route('**/api/campaigns/browser-follow-up-generated/follow-up-content', async route => {
+        contentRequests.push(route.request().postDataJSON());
+        aiAssistCreditsRemaining = 0;
+        await route.fulfill({
+          status: 200,
+          json: {
+            body: 'Following up with one clear next step based on the original campaign.',
+            usage: { total: 1, used: 1, remaining: 0 },
+          },
+        });
+      });
+
+      await page.goto(`${baseUrl}/campaigns`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: 'Campaigns', exact: true }).waitFor({ state: 'visible' });
+      await page.getByTestId('button-follow-up-campaign-browser-campaign-one').click();
+      await page.getByTestId('menu-follow-up-campaign-browser-campaign-one').waitFor({ state: 'visible' });
+      await page.getByTestId('button-follow-up-manual-browser-campaign-one').waitFor({ state: 'visible' });
+      await page.getByTestId('button-follow-up-growai-browser-campaign-one').click();
+      await page.getByText('GrowAI prepared a follow-up body.', { exact: false }).waitFor({ state: 'visible' });
+
+      const subjectInput = page.getByTestId('input-campaign-subject');
+      assert.equal(await subjectInput.inputValue(), 'Re: A useful project update');
+      assert.equal(await subjectInput.isDisabled(), true);
+      const campaignSteps = page.locator('ol[aria-label="Campaign setup progress"] button');
+      await campaignSteps.nth(1).click();
+      await page.getByTestId('notice-follow-up-standard-audience').waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('campaign-list-picker').getByRole('checkbox').first().isDisabled(), true);
+      assert.deepEqual(contentRequests, [{ maxWords: 150 }]);
+      await campaignSteps.nth(2).click();
+      assert.equal(await page.getByTestId('input-campaign-html-body').innerText(), 'Following up with one clear next step based on the original campaign.');
+      assert.equal(campaignUpdates.length, writeCount, 'GrowAI should propose content without saving or sending it');
+      assert.equal(source.textBody, 'Here is the original campaign message with its offer and next step.', 'the original campaign content remains unchanged in history');
+      assert.deepEqual(pageErrors, []);
+    } finally {
+      await context.close();
+      Object.assign(source, original);
+      aiAssistCreditsRemaining = 1;
+      aiAssistCreditsTotal = 1;
+      aiAssistPlanEligible = true;
+    }
+  });
+
   it('hides GrowAI without AI Email Assist eligibility and blocks direct planner URLs', async () => {
     aiAssistPlanEligible = false;
     aiAssistCreditsRemaining = 1;

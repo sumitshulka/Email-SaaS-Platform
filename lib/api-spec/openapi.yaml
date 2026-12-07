@@ -4174,6 +4174,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /campaigns/{campaignId}/follow-up-content:
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: generateCampaignFollowUpContent
+      tags: [sending]
+      summary: Generate follow-up email body from an owned completed campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignFollowUpContentInput"
+      responses:
+        "200":
+          description: Proposed follow-up body and remaining AI Email Assist allowance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignFollowUpContentResponse"
+        "403":
+          description: An active paid primary package and an available AI email assist credit are required
+        "404":
+          description: Follow-up draft or source campaign not found
+        "409":
+          description: Follow-up draft is unavailable or its source campaign is not completed
+        "502":
+          description: The configured AI provider did not return usable follow-up content
   /campaigns/{campaignId}/pause:
     parameters:
       - name: campaignId
@@ -9542,6 +9573,17 @@ components:
         draft: { $ref: "#/components/schemas/CampaignEmailAssistDraft" }
         usage: { $ref: "#/components/schemas/SubscriptionAddOnMetric" }
       required: [draft, usage]
+    CampaignFollowUpContentInput:
+      type: object
+      properties:
+        maxWords: { type: integer, enum: [50, 100, 150, 200], default: 150 }
+      required: [maxWords]
+    CampaignFollowUpContentResponse:
+      type: object
+      properties:
+        body: { type: string, minLength: 1, maxLength: 10000 }
+        usage: { $ref: "#/components/schemas/SubscriptionAddOnMetric" }
+      required: [body, usage]
     ContactQuota:
       type: object
       properties:
