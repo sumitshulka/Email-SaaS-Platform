@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, CircleAlert, FileText,
-  LoaderCircle, LockKeyhole, Mail, RotateCcw, Sparkles, UserRound, Users, WandSparkles,
+  Edit3, LoaderCircle, LockKeyhole, Mail, RotateCcw, Sparkles, UserRound, Users, WandSparkles,
 } from 'lucide-react';
 import {
   getGetSubscriptionAddOnsQueryKey,
@@ -135,8 +135,10 @@ export function GrowAICampaignPlanner({
     greeting: variantLimits.greeting.minimum,
     signature: variantLimits.signature.minimum,
   });
+  const [maxBodyWords, setMaxBodyWords] = useState<50 | 100 | 150 | 200>(150);
   const [error, setError] = useState('');
   const [generated, setGenerated] = useState(false);
+  const [generatedCampaign, setGeneratedCampaign] = useState<GeneratedCampaign | null>(null);
   const [conversation, setConversation] = useState<ConversationTurn[]>([]);
 
   useEffect(() => {
@@ -209,6 +211,12 @@ export function GrowAICampaignPlanner({
     setError('');
     setStep(current => Math.max(0, current - 1));
   };
+  const editStep = (index: number) => {
+    setGenerated(false);
+    setStep(index);
+    setConversation(current => current.filter(turn => turn.step < index));
+    setError('');
+  };
   const restart = () => {
     setBrief(initialBrief);
     setAudienceType('standard');
@@ -216,9 +224,11 @@ export function GrowAICampaignPlanner({
     setOpenRecipients([]);
     setSenderAccountId('');
     setCounts({ subject: variantLimits.subject.minimum, greeting: variantLimits.greeting.minimum, signature: variantLimits.signature.minimum });
+    setMaxBodyWords(150);
     setConversation([]);
     setError('');
     setGenerated(false);
+    setGeneratedCampaign(null);
     setStep(0);
   };
 
@@ -244,7 +254,7 @@ export function GrowAICampaignPlanner({
       greetingCount: counts.greeting,
       signatureCount: counts.signature,
       avoidPersonalizationPlaceholders: true,
-      maxWords: 150,
+      maxWords: maxBodyWords,
     };
     try {
       const response = await generateDraft.mutateAsync({ data: payload });
@@ -270,8 +280,8 @@ export function GrowAICampaignPlanner({
         signatureVariants: exactVariants(draft.signatureVariants, draft.signature, counts.signature, 'signature'),
         textBody: draft.body,
       };
+      setGeneratedCampaign(output);
       setGenerated(true);
-      onGenerated(output);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The draft could not be generated. Your brief is still here; try again.');
     }
@@ -432,7 +442,17 @@ export function GrowAICampaignPlanner({
                   </dl>
                 </section>
                 <section className="rounded-2xl border border-[#dce5d9] bg-[#fffefa] p-4" data-testid="card-growai-variant-counts">
-                  <p className="mono mb-3 text-[9px] font-bold uppercase tracking-[.16em] text-[#799080]">Copy variations</p>
+                  <p className="mono mb-3 text-[9px] font-bold uppercase tracking-[.16em] text-[#799080]">Copy settings</p>
+                  <label className="mb-4 block">
+                    <FieldLabel>Email body word limit</FieldLabel>
+                    <span className="relative block">
+                      <select data-testid="select-growai-max-words" className={`${inputClass} appearance-none pr-10`} value={maxBodyWords} onChange={event => setMaxBodyWords(Number(event.target.value) as 50 | 100 | 150 | 200)}>
+                        {[50, 100, 150, 200].map(words => <option key={words} value={words}>{words} words</option>)}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-[#7e9186]"/>
+                    </span>
+                    <span className="mt-1 block text-[10px] leading-4 text-[#829087]">Applies to the message body only; subject, greeting and signature are separate.</span>
+                  </label>
                   <div className="space-y-3">
                     <CountControl label="Subject" value={counts.subject} limit={variantLimits.subject} onChange={value => setCounts(current => ({ ...current, subject: value }))} testId="counter-growai-subject"/>
                     <CountControl label="Greeting" value={counts.greeting} limit={variantLimits.greeting} onChange={value => setCounts(current => ({ ...current, greeting: value }))} testId="counter-growai-greeting"/>
@@ -442,7 +462,7 @@ export function GrowAICampaignPlanner({
               </div>
               <div className="flex items-start gap-3 rounded-2xl border border-[#dbe4d7] bg-[#f7f8f2] px-4 py-3.5" data-testid="notice-growai-control">
                 <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-[#61806e]"/>
-                <p className="text-[11px] leading-5 text-[#6a7d71]">GrowAI returns editable copy to the campaign editor. It does not create, save, schedule or send a campaign. You review every line and stay in control.</p>
+                <p className="text-[11px] leading-5 text-[#6a7d71]">Review the conversation and generated copy before handing it to the campaign editor. Each successful generation uses one AI Email Assist credit; nothing is saved, scheduled or sent here.</p>
               </div>
             </div>}
 
@@ -451,15 +471,39 @@ export function GrowAICampaignPlanner({
             <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#e5e9e0] pt-5">
               <button type="button" data-testid="button-growai-back" onClick={step === 0 ? onCancel : goBack} className="inline-flex min-h-10 items-center gap-2 rounded-xl px-3 text-[11px] font-bold text-[#75847b] transition hover:bg-[#eff2eb] hover:text-[#38594a]">{step === 0 ? 'Cancel' : <><ArrowLeft className="h-3.5 w-3.5"/>Back</>}</button>
               {step < 3 ? <button type="button" data-testid="button-growai-next" onClick={goNext} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2f725b] px-5 text-[12px] font-bold text-white shadow-[0_5px_14px_rgba(47,114,91,.17)] transition hover:-translate-y-0.5 hover:bg-[#245f4b]">Continue<ArrowRight className="h-4 w-4"/></button> : <button type="button" data-testid="button-growai-generate" onClick={generate} disabled={!canGenerate} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2f725b] px-5 text-[12px] font-bold text-white shadow-[0_5px_14px_rgba(47,114,91,.17)] transition hover:-translate-y-0.5 hover:bg-[#245f4b] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none">
-                {generateDraft.isPending ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}{generateDraft.isPending ? 'Writing your draft…' : 'Generate editable copy'}
+                {generateDraft.isPending ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <Sparkles className="h-4 w-4"/>}{generateDraft.isPending ? 'Writing your draft…' : generatedCampaign ? 'Regenerate draft' : 'Generate editable copy'}
               </button>}
             </footer>
-          </> : <div className="fade-in flex min-h-[540px] flex-col items-center justify-center px-3 text-center" data-testid="status-growai-generated">
-            <div className="mb-5 grid h-16 w-16 place-items-center rounded-[22px] bg-[#e0edda] text-[#32745a]"><CheckCircle2 className="h-8 w-8"/></div>
-            <p className="mono text-[9px] font-bold uppercase tracking-[.18em] text-[#789081]">Draft handed off</p>
-            <h2 className="display mt-2 text-[30px] font-bold tracking-[-.045em] text-[#1c3930]">Your copy is ready to review.</h2>
-            <p className="mt-2 max-w-md text-[12px] leading-6 text-[#738078]">GrowAI returned the variants to your editable campaign planner. Review, revise and save there whenever you’re ready.</p>
-            <button type="button" data-testid="button-growai-restart" onClick={restart} className="mt-7 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d7e1d6] bg-white px-4 text-[11px] font-bold text-[#4d6a5d] transition hover:bg-[#f4f7f0]"><RotateCcw className="h-3.5 w-3.5"/>Plan another campaign</button>
+          </> : <div className="fade-in min-h-[540px] space-y-5" data-testid="status-growai-generated">
+            <div className="flex items-start gap-3 rounded-2xl border border-[#dce8d8] bg-[#f4f8ef] p-4">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[15px] bg-[#e0edda] text-[#32745a]"><CheckCircle2 className="h-6 w-6"/></div>
+              <div><p className="mono text-[9px] font-bold uppercase tracking-[.18em] text-[#789081]">GrowAI draft ready</p><h2 className="display mt-1 text-[23px] font-bold tracking-[-.04em] text-[#1c3930]">Review before you continue.</h2><p className="mt-1 text-[11px] leading-5 text-[#738078]">Your answers and draft stay here. Edit any part of the conversation, then regenerate if needed.</p></div>
+            </div>
+            {generatedCampaign && <section className="space-y-3 rounded-2xl border border-[#dce5d9] bg-white p-4" data-testid="card-growai-generated-copy">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[12px] font-bold text-[#315344]">Generated email</h3>
+                <span data-testid="text-growai-generated-word-count" className="mono rounded-full bg-[#f1f5ed] px-2.5 py-1 text-[10px] text-[#5d7466]">{generatedCampaign.textBody.trim().split(/\s+/).filter(Boolean).length}/{maxBodyWords} body words</span>
+              </div>
+              <div><p className="text-[9px] font-bold uppercase tracking-wide text-[#87958a]">Subject options</p><ul className="mt-1 space-y-1">{generatedCampaign.subjectVariants.map((value, index) => <li key={`${index}-${value}`} className="text-[11px] font-semibold text-[#314d40]">{value}</li>)}</ul></div>
+              <div><p className="text-[9px] font-bold uppercase tracking-wide text-[#87958a]">Greeting options</p><ul className="mt-1 space-y-1">{generatedCampaign.greetingVariants.map((value, index) => <li key={`${index}-${value}`} className="text-[11px] text-[#51675b]">{value}</li>)}</ul></div>
+              <div className="rounded-xl bg-[#f7f8f2] p-3"><p className="text-[9px] font-bold uppercase tracking-wide text-[#87958a]">Email body</p><p data-testid="text-growai-generated-body" className="mt-1 whitespace-pre-wrap text-[11px] leading-5 text-[#40584b]">{generatedCampaign.textBody}</p></div>
+              <div><p className="text-[9px] font-bold uppercase tracking-wide text-[#87958a]">Signature options</p><ul className="mt-1 space-y-1">{generatedCampaign.signatureVariants.map((value, index) => <li key={`${index}-${value}`} className="text-[11px] text-[#51675b]">{value}</li>)}</ul></div>
+            </section>}
+            <section className="rounded-2xl border border-[#dce5d9] bg-[#f4f6ef] p-4" data-testid="panel-growai-review-conversation">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div><h3 className="text-[12px] font-bold text-[#315344]">Your GrowAI conversation</h3><p className="mt-1 text-[10px] text-[#7b8980]">Choose an answer to revisit and change it.</p></div>
+              </div>
+              <div className="space-y-2">
+                {conversation.map(turn => <div key={`review-${turn.step}`} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-[#e1e8dc] bg-[#fffefa] p-3">
+                  <div className="min-w-0 flex-1"><p className="mono text-[9px] font-bold uppercase tracking-wide text-[#829389]">{stepTitles[turn.step]}</p><p data-testid={`text-growai-review-answer-${turn.step + 1}`} className="mt-1 whitespace-pre-wrap text-[11px] leading-5 text-[#51675b]">{turn.userText}</p></div>
+                  <button type="button" data-testid={`button-growai-edit-step-${turn.step + 1}`} onClick={() => editStep(turn.step)} className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-[#dce5d9] bg-white px-3 text-[10px] font-bold text-[#426c57] hover:bg-[#f4f7f0]"><Edit3 className="h-3 w-3"/>Edit</button>
+                </div>)}
+              </div>
+            </section>
+            {generatedCampaign && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e5e9e0] pt-4">
+              <button type="button" data-testid="button-growai-restart" onClick={restart} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#d7e1d6] bg-white px-4 text-[11px] font-bold text-[#4d6a5d] transition hover:bg-[#f4f7f0]"><RotateCcw className="h-3.5 w-3.5"/>Start over</button>
+              <button type="button" data-testid="button-growai-use-draft" onClick={() => onGenerated(generatedCampaign)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#2f725b] px-5 text-[12px] font-bold text-white shadow-[0_5px_14px_rgba(47,114,91,.17)] transition hover:bg-[#245f4b]"><CheckCircle2 className="h-4 w-4"/>Use this draft</button>
+            </div>}
           </div>}
         </section>
 
