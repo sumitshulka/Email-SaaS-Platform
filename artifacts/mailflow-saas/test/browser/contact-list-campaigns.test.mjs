@@ -84,6 +84,7 @@ let campaignSendFailure = null;
 let aiAssistBalanceReads = 0;
 let aiAssistCreditsRemaining = 1;
 let aiAssistDraftRequests = 0;
+let aiAssistPlanEligible = true;
 const growAiSender = {
   id: "browser-growai-sender",
   isPrimary: true,
@@ -366,7 +367,7 @@ async function installApiFixtures(context) {
       await route.fulfill({
         status: 200,
         json: {
-          eligible: true,
+          eligible: aiAssistPlanEligible,
           eligibilityReason: null,
           primaryEndsAt: null,
           balances: {
@@ -1504,7 +1505,7 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await page.getByTestId('panel-campaign-ai-assist').getByText('0 credits left', { exact: true }).waitFor({ state: 'visible' });
       const error = page.getByTestId('status-campaign-ai-assist-error');
       await error.getByText('No AI Email Assist credits remain. Increase the primary-plan allowance or add an AI Email Assist package.', { exact: false }).waitFor({ state: 'visible' });
-      assert.equal(aiAssistBalanceReads, 2, 'the add-on balance should be fetched once on open and once after exhaustion');
+      assert.equal(aiAssistBalanceReads, 3, 'the balance should be checked for planner visibility, refreshed on editor open, and refreshed after exhaustion');
       assert.equal(aiAssistDraftRequests, 1, 'an exhausted-credit rejection must not trigger another provider request');
     } finally {
       await context.close();
@@ -1590,6 +1591,29 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       assert.deepEqual(pageErrors, [], 'the GrowAI chat and editor handoff should not produce browser errors');
     } finally {
       await context.close();
+      aiAssistCreditsRemaining = 1;
+    }
+  });
+
+  it('hides GrowAI without AI Email Assist eligibility and blocks direct planner URLs', async () => {
+    aiAssistPlanEligible = false;
+    aiAssistCreditsRemaining = 1;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      await installApiFixtures(context);
+      const page = await context.newPage();
+      await page.goto(`${baseUrl}/campaigns`, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('heading', { name: 'Campaigns', exact: true }).waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('button-open-growai-planner-list').count(), 0);
+
+      await page.goto(`${baseUrl}/campaigns/new?growai=1`, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('input-campaign-name').waitFor({ state: 'visible' });
+      await page.getByText('GrowAI is available only with an active plan that includes AI Email Assist credits.', { exact: true }).waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('panel-growai-campaign-planner').count(), 0);
+      assert.equal(new URL(page.url()).searchParams.has('growai'), false, 'the rejected direct URL should return to the normal draft editor');
+    } finally {
+      await context.close();
+      aiAssistPlanEligible = true;
       aiAssistCreditsRemaining = 1;
     }
   });
