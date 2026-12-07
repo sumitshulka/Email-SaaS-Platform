@@ -161,7 +161,7 @@ export function GrowAICampaignPlanner({
     !addOnsQuery.isError && !providerQuery.isError;
   const eligibleToGenerate = queriesReady && aiEligible && providersReady && !generateDraft.isPending;
   const openAudienceIncluded = openCampaignsEnabled(openAllowance);
-  const overBriefWordLimit = [brief.promotion, brief.persona, brief.goal, brief.desiredAction, brief.guidance, brief.tone]
+  const overBriefWordLimit = [brief.promotion, brief.persona, brief.goal, brief.desiredAction, brief.guidance]
     .some(value => value.trim().split(/\s+/).filter(Boolean).length > 50);
   const audienceReady = audienceType === 'standard'
     ? listIds.length > 0 && listIds.every(id => activeLists.some(list => list.id === id))
@@ -177,7 +177,7 @@ export function GrowAICampaignPlanner({
     'What are we sending? Give this campaign a name, a clear objective and the product or service at its heart.',
     'Who should receive it? Choose active contact lists or upload a one-time audience, then pick the sender.',
     'How should it sound? Tell us who it is for, what success looks like and what the reader should do.',
-    'One last look. Set the number of subject, greeting and signature options, then generate your editable copy.',
+    'Choose the tone and content settings, then generate your editable campaign copy.',
   ];
 
   const updateBrief = (key: keyof Brief, value: string) => setBrief(current => ({ ...current, [key]: value }));
@@ -200,7 +200,7 @@ export function GrowAICampaignPlanner({
         ? `${audienceType === 'standard'
           ? `Contact lists: ${activeLists.filter(list => listIds.includes(list.id)).map(list => list.name).join(', ')}`
           : `Open audience upload: ${openRecipients.length.toLocaleString()} validated recipients`}. Sender: ${senderAccounts.find(sender => sender.id === senderAccountId)?.fromEmail || 'selected account'}.`
-        : `Persona: ${brief.persona.trim()} Tone: ${brief.tone}. Goal: ${brief.goal.trim()} Reader action: ${brief.desiredAction.trim()} Key facts and constraints: ${brief.guidance.trim()}`;
+        : `Persona: ${brief.persona.trim()}. Goal: ${brief.goal.trim()} Reader action: ${brief.desiredAction.trim()} Key facts and constraints: ${brief.guidance.trim()}`;
     setConversation(current => [
       ...current.filter(turn => turn.step < step),
       { step, userText, assistantText: assistantPrompts[step + 1] },
@@ -242,6 +242,14 @@ export function GrowAICampaignPlanner({
       return;
     }
     setError('');
+    setConversation(current => [
+      ...current.filter(turn => turn.step < 3),
+      {
+        step: 3,
+        userText: `Tone: ${brief.tone}. Email body limit: ${maxBodyWords} words. Subject options: ${counts.subject}. Greeting options: ${counts.greeting}. Signature options: ${counts.signature}.`,
+        assistantText: 'Your editable campaign copy is ready to review.',
+      },
+    ]);
     const payload: CampaignEmailAssistInput = {
       objective: brief.objective.trim(),
       persona: brief.persona.trim(),
@@ -287,7 +295,7 @@ export function GrowAICampaignPlanner({
     }
   };
 
-  const stepTitles = ['The idea', 'The audience', 'The voice', 'Review'];
+  const stepTitles = ['The idea', 'The audience', 'The voice', 'Content'];
   const account = senderAccounts.find(item => item.id === senderAccountId);
   const generationBlockedMessage = addOnsQuery.isLoading || providerQuery.isLoading
     ? 'Checking your AI access and credits…'
@@ -416,16 +424,11 @@ export function GrowAICampaignPlanner({
               </div>
             </div>}
 
-            {step === 2 && <div className="fade-in grid max-w-3xl gap-4 sm:grid-cols-2" data-testid="section-growai-voice">
+            {step === 2 && <div className="fade-in max-w-3xl space-y-4" data-testid="section-growai-voice">
               <label className="block"><FieldLabel hint="50-word limit">Target persona</FieldLabel><textarea data-testid="input-growai-persona" className={textareaClass} value={brief.persona} onChange={event => updateBrief('persona', event.target.value)} placeholder="Independent shop owners in the neighborhood who want a dependable weekday lunch option." maxLength={1000}/><WordCount value={brief.persona}/></label>
               <label className="block"><FieldLabel hint="50-word limit">Goal for this campaign</FieldLabel><textarea data-testid="input-growai-goal" className={textareaClass} value={brief.goal} onChange={event => updateBrief('goal', event.target.value)} placeholder="Fill 12 weekday appointments over the next month." maxLength={1000}/><WordCount value={brief.goal}/></label>
               <label className="block"><FieldLabel hint="50-word limit">What should the reader do?</FieldLabel><textarea data-testid="input-growai-desired-action" className={textareaClass} value={brief.desiredAction} onChange={event => updateBrief('desiredAction', event.target.value)} placeholder="Choose a time and book through our online calendar." maxLength={1000}/><WordCount value={brief.desiredAction}/></label>
-              <div>
-                <label className="block"><FieldLabel>Tone</FieldLabel><span className="relative block"><select data-testid="select-growai-tone" className={`${inputClass} appearance-none pr-10`} value={brief.tone} onChange={event => updateBrief('tone', event.target.value)}>
-                  {['Warm and clear', 'Bright and upbeat', 'Expert and reassuring', 'Friendly and conversational', 'Direct and practical', 'Thoughtful and premium'].map(tone => <option key={tone}>{tone}</option>)}
-                </select><ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-[#7e9186]"/></span></label>
-                 <label className="mt-4 block"><FieldLabel hint="50-word limit">Key facts and constraints</FieldLabel><textarea data-testid="input-growai-guidance" className={`${textareaClass} min-h-[113px]`} value={brief.guidance} onChange={event => updateBrief('guidance', event.target.value)} placeholder="Include: service area, booking link context, the offer ends June 30. Avoid: guaranteed results, discount language." maxLength={1000}/><WordCount value={brief.guidance}/></label>
-              </div>
+              <label className="block"><FieldLabel hint="50-word limit">Key facts and constraints</FieldLabel><textarea data-testid="input-growai-guidance" className={`${textareaClass} min-h-[113px]`} value={brief.guidance} onChange={event => updateBrief('guidance', event.target.value)} placeholder="Include: service area, booking link context, the offer ends June 30. Avoid: guaranteed results, discount language." maxLength={1000}/><WordCount value={brief.guidance}/></label>
             </div>}
 
             {step === 3 && <div className="fade-in max-w-3xl space-y-5" data-testid="section-growai-review">
@@ -438,11 +441,21 @@ export function GrowAICampaignPlanner({
                     <div><dt className="font-bold uppercase tracking-wide text-[#8a998f]">Offer</dt><dd className="mt-1 leading-5 text-[#476052]">{brief.promotion}</dd></div>
                     <div><dt className="font-bold uppercase tracking-wide text-[#8a998f]">Persona</dt><dd className="mt-1 leading-5 text-[#476052]">{brief.persona}</dd></div>
                     <div><dt className="font-bold uppercase tracking-wide text-[#8a998f]">Action</dt><dd className="mt-1 leading-5 text-[#476052]">{brief.desiredAction}</dd></div>
+                    <div><dt className="font-bold uppercase tracking-wide text-[#8a998f]">Tone</dt><dd className="mt-1 leading-5 text-[#476052]">{brief.tone}</dd></div>
                     <div><dt className="font-bold uppercase tracking-wide text-[#8a998f]">Sender</dt><dd className="mt-1 leading-5 text-[#476052]">{account?.fromName ? `${account.fromName} · ` : ''}{account?.fromEmail || 'Not selected'}</dd></div>
                   </dl>
                 </section>
                 <section className="rounded-2xl border border-[#dce5d9] bg-[#fffefa] p-4" data-testid="card-growai-variant-counts">
-                  <p className="mono mb-3 text-[9px] font-bold uppercase tracking-[.16em] text-[#799080]">Copy settings</p>
+                  <p className="mono mb-3 text-[9px] font-bold uppercase tracking-[.16em] text-[#799080]">Content settings</p>
+                  <label className="mb-4 block">
+                    <FieldLabel>Tone</FieldLabel>
+                    <span className="relative block">
+                      <select data-testid="select-growai-tone" className={`${inputClass} appearance-none pr-10`} value={brief.tone} onChange={event => updateBrief('tone', event.target.value)}>
+                        {['Warm and clear', 'Bright and upbeat', 'Expert and reassuring', 'Friendly and conversational', 'Direct and practical', 'Thoughtful and premium'].map(tone => <option key={tone}>{tone}</option>)}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-[#7e9186]"/>
+                    </span>
+                  </label>
                   <label className="mb-4 block">
                     <FieldLabel>Email body word limit</FieldLabel>
                     <span className="relative block">

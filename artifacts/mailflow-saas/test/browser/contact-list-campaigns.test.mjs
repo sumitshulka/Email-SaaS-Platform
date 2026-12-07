@@ -1482,12 +1482,13 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
     } finally {
       await context.close();
       aiAssistCreditsRemaining = 1;
+      aiAssistCreditsTotal = 1;
     }
   });
 
   it('keeps the GrowAI conversation editable, applies the body word limit and regenerates before handoff', async () => {
-    aiAssistCreditsRemaining = 2;
-    aiAssistCreditsTotal = 2;
+    aiAssistCreditsRemaining = 3;
+    aiAssistCreditsTotal = 3;
     const generationRequests = [];
     const campaignWriteRequests = [];
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -1505,7 +1506,7 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await page.route('**/api/campaigns/ai-assist', async route => {
         const payload = route.request().postDataJSON();
         generationRequests.push(payload);
-        aiAssistCreditsRemaining = Math.max(0, 2 - generationRequests.length);
+        aiAssistCreditsRemaining = Math.max(0, 3 - generationRequests.length);
         await route.fulfill({
           status: 200,
           json: {
@@ -1539,7 +1540,10 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await page.getByTestId('input-growai-goal').fill('Encourage interested readers to request a consultation.');
       await page.getByTestId('input-growai-desired-action').fill('Visit our site and book a short introduction.');
       await page.getByTestId('input-growai-guidance').fill('Do not invent prices, discounts, results, or deadlines.');
+      assert.equal(await page.getByTestId('select-growai-tone').count(), 0);
       await page.getByTestId('button-growai-next').click();
+      await page.getByTestId('select-growai-tone').selectOption({ label: 'Expert and reassuring' });
+      assert.equal((await page.getByTestId('text-growai-progress-4').innerText()).replace(/\s+/g, ''), '4Content');
       assert.equal(await page.getByTestId('counter-growai-subject-value').innerText(), '3');
       assert.equal(await page.getByTestId('counter-growai-greeting-value').innerText(), '3');
       assert.equal(await page.getByTestId('counter-growai-signature-value').innerText(), '3');
@@ -1548,8 +1552,11 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await page.getByTestId('button-growai-generate').click();
       await page.getByTestId('card-growai-generated-copy').waitFor({ state: 'visible' });
       assert.equal(await page.getByTestId('text-growai-generated-word-count').innerText(), '11/100 body words');
+      assert.equal(await page.getByTestId('button-growai-edit-step-4').count(), 1);
+      assert.match(await page.getByTestId('text-growai-review-answer-4').innerText(), /Tone: Expert and reassuring/);
       assert.equal(generationRequests.length, 1);
       assert.equal(generationRequests[0].maxWords, 100);
+      assert.equal(generationRequests[0].tone, 'Expert and reassuring');
 
       await page.getByTestId('button-growai-edit-step-1').click();
       await page.getByTestId('input-growai-objective').fill('Invite local business owners to book an introductory planning call.');
@@ -1561,6 +1568,14 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       assert.equal(generationRequests.length, 2);
       assert.equal(generationRequests[1].objective, 'Invite local business owners to book an introductory planning call.');
       assert.equal(generationRequests[1].maxWords, 100);
+
+      await page.getByTestId('button-growai-edit-step-4').click();
+      await page.getByTestId('select-growai-tone').selectOption({ label: 'Direct and practical' });
+      await page.getByTestId('button-growai-generate').click();
+      await page.getByTestId('card-growai-generated-copy').waitFor({ state: 'visible' });
+      assert.equal(generationRequests.length, 3);
+      assert.equal(generationRequests[2].tone, 'Direct and practical');
+      assert.match(await page.getByTestId('text-growai-review-answer-4').innerText(), /Tone: Direct and practical/);
 
       await page.getByTestId('button-growai-use-draft').click();
       await page.getByTestId('input-campaign-name').waitFor({ state: 'visible' });
