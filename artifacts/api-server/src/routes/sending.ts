@@ -6115,6 +6115,47 @@ router.post(
       greeting: parsed.data.greetingVariants,
       signature: parsed.data.signatureVariants,
     });
+    let originalEmail: NonNullable<Parameters<typeof renderCampaignForContact>[2]>["originalEmail"];
+    if (parsed.data.campaignId) {
+      const [followUpDraft] = await db.select().from(emailCampaignsTable).where(and(
+        eq(emailCampaignsTable.id, parsed.data.campaignId),
+        eq(emailCampaignsTable.userId, req.authUser!.id),
+        eq(emailCampaignsTable.status, "draft"),
+      )).limit(1);
+      if (!followUpDraft?.parentCampaignId) {
+        res.status(400).json({ error: "Choose an owned follow-up draft to preview its original message.", code: "INVALID_FOLLOW_UP_PREVIEW" });
+        return;
+      }
+      const [parentCampaign] = await db.select().from(emailCampaignsTable).where(and(
+        eq(emailCampaignsTable.id, followUpDraft.parentCampaignId),
+        eq(emailCampaignsTable.userId, req.authUser!.id),
+      )).limit(1);
+      const [parentRecipient] = await db.select({
+        variantAssignment: emailCampaignRecipientsTable.variantAssignment,
+      }).from(emailCampaignRecipientsTable).where(and(
+        eq(emailCampaignRecipientsTable.userId, req.authUser!.id),
+        eq(emailCampaignRecipientsTable.campaignId, followUpDraft.parentCampaignId),
+        eq(emailCampaignRecipientsTable.contactId, parsed.data.contactId),
+      )).limit(1);
+      if (!parentCampaign || !parentRecipient) {
+        res.status(404).json({
+          error: "The selected contact was not in the original campaign.",
+          code: "CAMPAIGN_PREVIEW_ORIGINAL_RECIPIENT_NOT_FOUND",
+        });
+        return;
+      }
+      const originalVariants = normalizeCampaignVariantValues(parentCampaign);
+      originalEmail = {
+        subject: parentCampaign.subject,
+        subjectVariants: originalVariants.subject,
+        greetingVariants: originalVariants.greeting,
+        signatureVariants: originalVariants.signature,
+        textBody: parentCampaign.textBody,
+        htmlBody: parentCampaign.htmlBody,
+        placeholderFallbacks: parentCampaign.placeholderFallbacks,
+        variantAssignment: parentRecipient.variantAssignment ?? undefined,
+      };
+    }
     const rendered = renderCampaignForContact(
       {
         ...parsed.data,
@@ -6135,7 +6176,10 @@ router.post(
         phoneNumber: contact.phoneNumber ?? "",
         linkedinUrl: contact.linkedinUrl ?? "",
       },
-      { unsubscribeUrl: "https://mailflow.invalid/unsubscribe?token=preview" },
+      {
+        unsubscribeUrl: "https://mailflow.invalid/unsubscribe?token=preview",
+        ...(originalEmail ? { originalEmail } : {}),
+      },
     );
     res.json(PreviewCampaignResponse.parse(rendered));
   },
@@ -6595,8 +6639,10 @@ router.post(
       subjectVariants: followUpSubjects,
       greetingVariants: source.greetingVariants,
       signatureVariants: source.signatureVariants,
-      textBody: source.textBody,
-      htmlBody: source.htmlBody,
+      // The original message is quoted separately at preview/send time. Start
+      // the follow-up body empty so a manual draft cannot send the same copy twice.
+      textBody: "",
+      htmlBody: null,
       placeholderFallbacks: source.placeholderFallbacks,
       attachments: source.attachments,
       unsubscribeOrigin: source.unsubscribeOrigin,

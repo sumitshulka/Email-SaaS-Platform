@@ -3926,7 +3926,7 @@ paths:
     post:
       operationId: previewCampaign
       tags: [sending]
-      summary: Render unsaved campaign content for an eligible contact in its target list
+      summary: Render unsaved campaign content and optionally quote the original email for a follow-up
       requestBody:
         required: true
         content:
@@ -8565,6 +8565,10 @@ components:
     CampaignPreviewInput:
       type: object
       properties:
+        campaignId:
+          type: string
+          format: uuid
+          description: Optional owned follow-up draft whose original campaign email should be quoted in the preview.
         listIds:
           type: array
           description: Ordered target lists; contactId must be an eligible member of at least one.

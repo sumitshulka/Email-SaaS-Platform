@@ -2072,6 +2072,9 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
   const [pausedScheduleConflicts, setPausedScheduleConflicts] = useState<Array<{ campaignId: string; campaignName: string }>>([]);
   const campaignHistory = campaignsQuery.data as CampaignHistory | undefined;
   const campaigns = campaignHistory?.campaigns ?? [];
+  const originalCampaignForFollowUp = isFollowUpCampaign
+    ? campaigns.find(campaign => campaign.id === editing?.parentCampaignId) ?? null
+    : null;
   const activeCampaignFinishAt = campaignHistory?.summary.activeCampaignFinishAt
     ? new Date(campaignHistory.summary.activeCampaignFinishAt)
     : null;
@@ -2399,10 +2402,10 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
         refresh();
         openEdit(followUp);
         if (!withGrowAI) {
-          setNotice({ kind: 'success', text: 'Follow-up draft created. Its subject stays in the original thread, and recipients are rechecked for unsubscribe and bounce status when queued.' });
+          setNotice({ kind: 'success', text: 'Follow-up draft created. Write the new message separately; the original campaign email will be quoted below it when sent.' });
           return;
         }
-        setNotice({ kind: 'success', text: 'Follow-up draft created. GrowAI is preparing a new message body from the original campaign; the subject and audience stay fixed.' });
+        setNotice({ kind: 'success', text: 'Follow-up draft created. GrowAI is preparing new copy; the original campaign email will be quoted separately below it.' });
         try {
           const response = await generateFollowUpContent.mutateAsync({
             campaignId: followUp.id,
@@ -2509,6 +2512,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     setPreviewError(null);
     previewCampaign.mutate({
       data: {
+        ...(isFollowUpCampaign && editing ? { campaignId: editing.id } : {}),
          listIds: form.listIds,
         contactId: sampleContactId,
         subject: form.subjectVariants.find(value => value.trim()) ?? '',
@@ -2942,6 +2946,18 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
          </section>
          <div hidden={campaignStep !== 2}><PlaceholderFallbackFields mode={isOpen ? 'open' : 'standard'} values={form.placeholderFallbacks} missing={missingFallbacks} onChange={(key, value) => setForm(current => ({ ...current, placeholderFallbacks: { ...current.placeholderFallbacks, [key]: value } }))}/></div>
           <label hidden={campaignStep !== 2} className="block"><span className={labelClass}>Formatted message</span><RichTextEditor placeholders={visiblePlaceholders} value={form.htmlBody} onChange={(htmlBody, textBody) => setForm(current => ({ ...current, htmlBody, textBody }))}/><span className="mt-1.5 block text-[11px] leading-relaxed text-[#808a97]">Formatting is preserved in the HTML message submitted to your SMTP provider. A plain-text fallback is included.</span></label>
+          {isFollowUpCampaign && <section hidden={campaignStep !== 2} data-testid="panel-follow-up-original-email" aria-label="Original email included with follow-up" className="rounded-lg border border-[#d7e2ee] bg-[#f5f8fc] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><h3 className="text-[12px] font-semibold text-[#344154]">Original campaign email</h3><p className="mt-1 text-[11px] leading-5 text-[#687587]">Recipients will see this after the new follow-up message, separated as a quoted original email.</p></div>
+              <span className="rounded-full border border-[#d7e2ee] bg-white px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wide text-[#59738e]">Included automatically</span>
+            </div>
+            <div className="mt-3 max-h-64 overflow-y-auto rounded-md border-l-[3px] border-[#7895b0] bg-white px-4 py-3 text-[11px] leading-5 text-[#4e5d6d]" data-testid="text-follow-up-original-body">
+              {originalCampaignForFollowUp
+                ? originalCampaignForFollowUp.textBody?.trim() || 'The original campaign has no message body to quote.'
+                : 'Original campaign content is not available in this history view.'}
+            </div>
+            <p className="mt-2 text-[10px] leading-4 text-[#778392]">The original greeting and signature variants are also quoted using each recipient’s original variant and current personalization values.</p>
+          </section>}
           <section hidden={campaignStep !== 2} className="rounded-lg border border-[#dce4e9] bg-white p-4" aria-label="Email attachments">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div><h3 className="text-[12px] font-semibold text-[#344154]">PDF attachments</h3><p className="mt-1 text-[11px] leading-5 text-[#687587]">Up to 2 PDFs; each and the combined total must be 5 MB or less.</p></div>

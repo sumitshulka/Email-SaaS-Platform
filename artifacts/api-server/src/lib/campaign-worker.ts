@@ -40,6 +40,7 @@ import {
 } from "./campaign-unsubscribe";
 import {
   renderCampaignForContact,
+  type CampaignTemplateRenderOptions,
   type CampaignPersonalization,
 } from "./campaign-template";
 import { normalizeCampaignVariantValues } from "./campaign-variants";
@@ -114,6 +115,7 @@ type DeliveryClaim =
   | {
       sender: TenantSendingConfiguration;
       campaign: EmailCampaign;
+      originalEmail?: NonNullable<CampaignTemplateRenderOptions["originalEmail"]>;
       recipient: EmailCampaignRecipient;
       personalization: CampaignPersonalization;
       attemptId: string;
@@ -596,14 +598,65 @@ async function claimDelivery(
         .where(eq(emailCampaignRecipientsTable.id, recipient.id));
       return { completedCampaignId: recipient.campaignId };
     }
+    let originalEmail: NonNullable<CampaignTemplateRenderOptions["originalEmail"]> | undefined;
+    if (campaign.parentCampaignId) {
+      const [parentCampaign] = await tx.select().from(emailCampaignsTable).where(and(
+        eq(emailCampaignsTable.id, campaign.parentCampaignId),
+        eq(emailCampaignsTable.userId, userId),
+      )).limit(1);
+      const [parentRecipient] = parentCampaign
+        ? await tx.select({
+            variantAssignment: emailCampaignRecipientsTable.variantAssignment,
+          }).from(emailCampaignRecipientsTable).where(and(
+            eq(emailCampaignRecipientsTable.userId, userId),
+            eq(emailCampaignRecipientsTable.campaignId, campaign.parentCampaignId),
+            recipient.contactId
+              ? eq(emailCampaignRecipientsTable.contactId, recipient.contactId)
+              : sql`lower(trim(${emailCampaignRecipientsTable.email})) = ${recipient.email.trim().toLowerCase()}`,
+          )).limit(1)
+        : [];
+      if (!parentCampaign || !parentRecipient) {
+        await tx.update(emailCampaignRecipientsTable).set({
+          status: "suppressed",
+          lastError: "The original campaign email could not be found for this follow-up.",
+          updatedAt: now,
+        }).where(and(
+          eq(emailCampaignRecipientsTable.id, recipient.id),
+          eq(emailCampaignRecipientsTable.userId, userId),
+        ));
+        return { completedCampaignId: recipient.campaignId };
+      }
+      const parentVariants = normalizeCampaignVariantValues(parentCampaign);
+      originalEmail = {
+        subject: parentCampaign.subject,
+        subjectVariants: parentVariants.subject,
+        greetingVariants: parentVariants.greeting,
+        signatureVariants: parentVariants.signature,
+        textBody: parentCampaign.textBody,
+        htmlBody: parentCampaign.htmlBody,
+        placeholderFallbacks: parentCampaign.placeholderFallbacks,
+        variantAssignment: parentRecipient.variantAssignment ?? undefined,
+      };
+    }
     const variants = normalizeCampaignVariantValues(campaign);
+    const originalVariants = originalEmail
+      ? normalizeCampaignVariantValues({
+          subject: originalEmail.subject,
+          subjectVariants: originalEmail.subjectVariants,
+          greetingVariants: originalEmail.greetingVariants,
+          signatureVariants: originalEmail.signatureVariants,
+        })
+      : null;
     const blockedFields = findProhibitedCampaignContent(
       {
-        subject: variants.subject,
-        greeting: variants.greeting,
-        signature: variants.signature,
-        body: fallbackPolicyText(campaign.textBody, campaign.placeholderFallbacks),
-        htmlBody: campaign.htmlBody,
+        subject: [...variants.subject, ...(originalVariants?.subject ?? [])],
+        greeting: [...variants.greeting, ...(originalVariants?.greeting ?? [])],
+        signature: [...variants.signature, ...(originalVariants?.signature ?? [])],
+        body: [
+          fallbackPolicyText(campaign.textBody, campaign.placeholderFallbacks),
+          ...(originalEmail ? [fallbackPolicyText(originalEmail.textBody, originalEmail.placeholderFallbacks)] : []),
+        ].join("\n"),
+        htmlBody: [campaign.htmlBody, originalEmail?.htmlBody].filter(Boolean).join("\n"),
       },
       prohibitedKeywordsFromSetting(platformValue),
     );
@@ -845,6 +898,7 @@ async function claimDelivery(
     return {
       sender,
       campaign,
+      ...(originalEmail ? { originalEmail } : {}),
       recipient: claimed,
       personalization,
       attemptId,
@@ -1023,6 +1077,7 @@ export async function processPendingCampaignDeliveries(
         {
           variantAssignment: claimed.recipient.variantAssignment,
           unsubscribeUrl: unsubscribeUrls.browserUrl,
+          ...(claimed.originalEmail ? { originalEmail: claimed.originalEmail } : {}),
         },
       );
       const attachments = await readCampaignAttachments(

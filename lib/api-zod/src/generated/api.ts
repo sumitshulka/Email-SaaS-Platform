@@ -7818,6 +7818,7 @@ export const previewCampaignBodyPlaceholderFallbacksLinkedinUrlMax = 200;
 
 
 export const PreviewCampaignBody = zod.object({
+  "campaignId": zod.string().uuid().optional().describe('Optional owned follow-up draft whose original campaign email should be quoted in the preview.'),
   "listIds": zod.array(zod.string().uuid()).optional().describe('Ordered target lists; contactId must be an eligible member of at least one.'),
   "listId": zod.string().uuid().optional().describe('Legacy single-list input; use listIds.'),
   "contactId": zod.string().uuid(),

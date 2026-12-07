@@ -4308,6 +4308,8 @@ export interface OpenCampaignAllowance {
 }
 
 export interface CampaignPreviewInput {
+  /** Optional owned follow-up draft whose original campaign email should be quoted in the preview. */
+  campaignId?: string;
   /** Ordered target lists; contactId must be an eligible member of at least one. */
   listIds?: string[];
   /**

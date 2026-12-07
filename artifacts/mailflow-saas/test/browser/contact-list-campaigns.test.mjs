@@ -1631,8 +1631,8 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       subjectVariants: ['Re: A useful project update', 'Re: Your project update'],
       greetingVariants: source.greetingVariants,
       signatureVariants: source.signatureVariants,
-      textBody: source.textBody,
-      htmlBody: source.htmlBody,
+      textBody: '',
+      htmlBody: null,
     };
     const writeCount = campaignUpdates.length;
     const contentRequests = [];
@@ -1673,10 +1673,12 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await page.getByTestId('notice-follow-up-standard-audience').waitFor({ state: 'visible' });
       assert.equal(await page.getByTestId('campaign-list-picker').getByRole('checkbox').first().isDisabled(), true);
       assert.deepEqual(contentRequests, [{ maxWords: 150 }]);
-      await campaignSteps.nth(2).click();
+      await page.getByTestId('button-campaign-step-next').click();
       assert.equal(await page.getByTestId('input-campaign-html-body').innerText(), 'Following up with one clear next step based on the original campaign.');
       assert.equal(campaignUpdates.length, writeCount, 'GrowAI should propose content without saving or sending it');
       assert.equal(source.textBody, 'Here is the original campaign message with its offer and next step.', 'the original campaign content remains unchanged in history');
+      await page.getByTestId('panel-follow-up-original-email').waitFor({ state: 'visible' });
+      assert.equal(await page.getByTestId('text-follow-up-original-body').innerText(), source.textBody);
       assert.deepEqual(pageErrors, []);
     } finally {
       await context.close();

@@ -12745,6 +12745,8 @@ describe("tenant sending and campaign delivery", { concurrency: false }, () => {
     assert.equal(followUp.response.status, 201, JSON.stringify(followUp.body));
     assert.equal(followUp.body.status, "draft");
     assert.equal(followUp.body.parentCampaignId, campaign.id);
+    assert.equal(followUp.body.textBody, "", "the new follow-up message starts separately from its quoted original");
+    assert.equal(followUp.body.htmlBody, null);
   });
 
   it("requires confirmation for paused schedule collisions and rejects another active campaign's start time", async () => {
@@ -13215,6 +13217,126 @@ describe("tenant sending and campaign delivery", { concurrency: false }, () => {
       assert.ok(attempts[0].completedAt);
     } finally {
       releaseTransport();
+      emailModule.setTenantEmailTransportForTests(async (message) => {
+        tenantDeliveries.push(message);
+        return { accepted: true };
+      });
+    }
+  });
+
+  it("sends a follow-up with the recipient's original email quoted separately", async () => {
+    const owner = await loggedInUser({ username: "quoted-campaign-follow-up-owner" });
+    const [contact] = await db.insert(dbModule.contactsTable).values({
+      userId: owner.user.id,
+      email: "rae@quoted-follow-up.test",
+      firstName: "Rae",
+      lastName: "Reader",
+      companyName: "Acme",
+      subscribed: true,
+    }).returning();
+    const [sender] = await db.insert(dbModule.tenantSendingConfigurationTable).values({
+      userId: owner.user.id,
+      host: "smtp.quoted-follow-up.test",
+      port: 2525,
+      encryption: "none",
+      usernameEncrypted: securityModule.encryptSecret("quoted-follow-up-user"),
+      passwordEncrypted: securityModule.encryptSecret("quoted-follow-up-password"),
+      fromName: "Quote Test",
+      fromEmail: "sender@quoted-follow-up.test",
+      verifiedAt: new Date(),
+    }).returning();
+    const [original] = await db.insert(dbModule.emailCampaignsTable).values({
+      userId: owner.user.id,
+      senderAccountId: sender.id,
+      name: "Original campaign",
+      subject: "Update for {{firstName}}",
+      subjectVariants: ["First subject", "Update for {{firstName}}"],
+      greetingVariants: ["Hi {{firstName}},", "Hello {{firstName}},"],
+      signatureVariants: ["Best, {{companyName}}", "Regards, Team"],
+      textBody: "The original proposal is ready for {{companyName}}.",
+      htmlBody: "<p>The original proposal is ready for <strong>{{companyName}}</strong>.</p>",
+      status: "completed",
+      completedAt: new Date(Date.now() - 60_000),
+      unsubscribeOrigin: "https://app.mailflow.test",
+    }).returning();
+    const [originalRecipient] = await db.insert(dbModule.emailCampaignRecipientsTable).values({
+      campaignId: original.id,
+      userId: owner.user.id,
+      contactId: contact.id,
+      email: contact.email,
+      status: "delivered",
+      deliveredAt: new Date(Date.now() - 60_000),
+      variantAssignment: {
+        subject: { index: 1, tested: true },
+        greeting: { index: 1, tested: true },
+        signature: { index: 0, tested: true },
+      },
+    }).returning();
+    const [followUp] = await db.insert(dbModule.emailCampaignsTable).values({
+      userId: owner.user.id,
+      parentCampaignId: original.id,
+      senderAccountId: sender.id,
+      name: "Original campaign — Follow-up",
+      subject: "Re: First subject",
+      subjectVariants: ["Re: First subject", "Re: Update for {{firstName}}"],
+      greetingVariants: ["Hi {{firstName}},", "Hello again {{firstName}},"],
+      signatureVariants: ["Sales Team", "Customer Team"],
+      textBody: "Checking in about your project.",
+      htmlBody: "<p>Checking in about your project.</p>",
+      status: "queued",
+      unsubscribeOrigin: "https://app.mailflow.test",
+    }).returning();
+    const [followUpRecipient] = await db.insert(dbModule.emailCampaignRecipientsTable).values({
+      campaignId: followUp.id,
+      userId: owner.user.id,
+      contactId: contact.id,
+      email: contact.email,
+      status: "queued",
+      nextAttemptAt: new Date(Date.now() - 1000),
+      variantAssignment: {
+        subject: { index: 1, tested: true },
+        greeting: { index: 0, tested: true },
+        signature: { index: 0, tested: true },
+      },
+    }).returning();
+    await db.insert(dbModule.systemConfigurationTable).values({
+      key: "platform",
+      value: {
+        maintenanceMode: false,
+        defaultEmailsPerHour: 3600,
+        maxEmailsPerDay: 100,
+        queuePollingSeconds: 1,
+        deliveryTrackingEnabled: true,
+      },
+    });
+    const captured = [];
+    emailModule.setTenantEmailTransportForTests(async (message) => {
+      captured.push(message);
+      return { accepted: true, smtpResponse: "250 2.0.0 SMTP accepted", smtpCode: 250 };
+    });
+
+    try {
+      await campaignWorkerModule.processPendingCampaignDeliveries(1);
+      assert.equal(captured.length, 1);
+      assert.equal(captured[0].to, contact.email);
+      assert.equal(captured[0].subject, "Re: Update for Rae");
+      assert.ok(captured[0].text.includes("Checking in about your project."));
+      assert.ok(captured[0].text.includes("----- Original campaign email -----"));
+      assert.ok(captured[0].text.includes("Hello Rae,"));
+      assert.ok(captured[0].text.includes("The original proposal is ready for Acme."));
+      assert.ok(captured[0].text.includes("Best, Acme"));
+      assert.ok(captured[0].html?.includes("<blockquote>"));
+      assert.ok(captured[0].html?.includes("The original proposal is ready for <strong>Acme</strong>."));
+      const [unchangedOriginal] = await db.select().from(dbModule.emailCampaignsTable)
+        .where(eq(dbModule.emailCampaignsTable.id, original.id));
+      assert.equal(unchangedOriginal.textBody, "The original proposal is ready for {{companyName}}.");
+      const [sentRecipient] = await db.select().from(dbModule.emailCampaignRecipientsTable)
+        .where(eq(dbModule.emailCampaignRecipientsTable.id, followUpRecipient.id));
+      assert.equal(sentRecipient.status, "delivered");
+      const [savedOriginalRecipient] = await db.select().from(dbModule.emailCampaignRecipientsTable)
+        .where(eq(dbModule.emailCampaignRecipientsTable.id, originalRecipient.id));
+      assert.equal(savedOriginalRecipient.status, "delivered");
+    } finally {
       emailModule.setTenantEmailTransportForTests(async (message) => {
         tenantDeliveries.push(message);
         return { accepted: true };
@@ -15494,6 +15616,54 @@ describe("tenant sending and campaign delivery", { concurrency: false }, () => {
       samplePreview.body.htmlBody,
       /^<p><strong>Hi Owner<\/strong>, welcome to Acme &amp; Sons\. one@owner\.test<\/p>\n<p><a href="https:\/\/mailflow\.invalid\/unsubscribe\?token=preview">Unsubscribe<\/a><\/p>$/,
     );
+    const [quotedParentRecipient] = await db.insert(dbModule.emailCampaignRecipientsTable).values({
+      campaignId: campaign.body.id,
+      userId: owner.user.id,
+      contactId: ownerContacts[0].body.id,
+      email: "one@owner.test",
+      status: "delivered",
+      variantAssignment: {
+        subject: { index: 0, tested: false },
+        greeting: { index: 0, tested: false },
+        signature: { index: 0, tested: false },
+      },
+    }).returning();
+    const [followUpPreviewDraft] = await db.insert(dbModule.emailCampaignsTable).values({
+      userId: owner.user.id,
+      parentCampaignId: campaign.body.id,
+      name: "Owner campaign — Follow-up",
+      subject: "Re: A workspace update",
+      subjectVariants: ["Re: A workspace update"],
+      textBody: "",
+      htmlBody: null,
+      status: "draft",
+    }).returning();
+    const quotedPreview = await api("/campaigns/preview", {
+      method: "POST",
+      cookie: owner.cookie,
+      body: {
+        campaignId: followUpPreviewDraft.id,
+        listIds: [ownerSecondaryList.body.id, ownerList.body.id],
+        contactId: ownerContacts[0].body.id,
+        subject: "Re: A workspace update",
+        subjectVariants: ["Re: A workspace update"],
+        textBody: "A new follow-up message.",
+        htmlBody: "<p>A new follow-up message.</p>",
+      },
+    });
+    assert.equal(quotedPreview.response.status, 200, JSON.stringify(quotedPreview.body));
+    assert.ok(quotedPreview.body.textBody.includes("----- Original campaign email -----"));
+    assert.ok(quotedPreview.body.textBody.includes("Hello Owner from the campaign."));
+    assert.ok(quotedPreview.body.htmlBody.includes("<blockquote>"));
+    assert.ok(quotedPreview.body.htmlBody.includes("welcome to Acme &amp; Sons."));
+    const [unchangedPreviewParent] = await db.select().from(dbModule.emailCampaignsTable)
+      .where(eq(dbModule.emailCampaignsTable.id, campaign.body.id));
+    assert.equal(unchangedPreviewParent.textBody, "Hello {{firstName}} from the campaign.");
+    assert.equal(quotedParentRecipient.status, "delivered");
+    await db.delete(dbModule.emailCampaignRecipientsTable)
+      .where(eq(dbModule.emailCampaignRecipientsTable.id, quotedParentRecipient.id));
+    await db.delete(dbModule.emailCampaignsTable)
+      .where(eq(dbModule.emailCampaignsTable.id, followUpPreviewDraft.id));
     const outOfListPreview = await api("/campaigns/preview", {
       method: "POST",
       cookie: owner.cookie,

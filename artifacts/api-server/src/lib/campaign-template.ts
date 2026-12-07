@@ -26,6 +26,18 @@ export type CampaignTemplateRenderOptions = {
     Record<"subject" | "greeting" | "signature", { index: number }>
   >;
   unsubscribeUrl?: string;
+  originalEmail?: {
+    subject: string;
+    subjectVariants?: string[];
+    greetingVariants?: string[];
+    signatureVariants?: string[];
+    textBody: string;
+    htmlBody?: string | null;
+    placeholderFallbacks?: CampaignFallbackValues;
+    variantAssignment?: Partial<
+      Record<"subject" | "greeting" | "signature", { index: number }>
+    >;
+  };
 };
 
 export type RenderedCampaignTemplate = {
@@ -166,6 +178,25 @@ export function renderCampaignForContact(
     personalization,
     template.placeholderFallbacks,
   );
+  const originalEmail = options.originalEmail;
+  const originalGreeting = originalEmail
+    ? personalizeCampaignText(
+        selectedValue(originalEmail.greetingVariants, originalEmail.variantAssignment?.greeting?.index),
+        personalization,
+        originalEmail.placeholderFallbacks,
+      )
+    : "";
+  const originalBody = originalEmail
+    ? personalizeCampaignText(originalEmail.textBody, personalization, originalEmail.placeholderFallbacks)
+    : "";
+  const originalSignature = originalEmail
+    ? personalizeCampaignText(
+        selectedValue(originalEmail.signatureVariants, originalEmail.variantAssignment?.signature?.index),
+        personalization,
+        originalEmail.placeholderFallbacks,
+      )
+    : "";
+  const originalText = [originalGreeting, originalBody, originalSignature].filter(Boolean).join("\n\n");
   const unsubscribeFooter = options.unsubscribeUrl
     ? `Unsubscribe: ${options.unsubscribeUrl}`
     : "";
@@ -173,6 +204,7 @@ export function renderCampaignForContact(
     personalizedGreeting,
     personalizedBody,
     personalizedSignature,
+    ...(originalEmail ? ["----- Original campaign email -----", originalText] : []),
     unsubscribeFooter,
   ]
     .filter(Boolean)
@@ -184,17 +216,38 @@ export function renderCampaignForContact(
   const htmlSignature = personalizedSignature
     ? `<p>${escapeHtml(personalizedSignature).replace(/\r?\n/g, "<br>")}</p>`
     : "";
+  const htmlOriginalGreeting = originalGreeting
+    ? `<p>${escapeHtml(originalGreeting).replace(/\r?\n/g, "<br>")}</p>`
+    : "";
+  const htmlOriginalBody = originalEmail
+    ? originalEmail.htmlBody
+      ? personalizeCampaignHtml(originalEmail.htmlBody, personalization, originalEmail.placeholderFallbacks)
+      : `<p>${escapeHtml(originalBody).replace(/\r?\n/g, "<br>")}</p>`
+    : "";
+  const htmlOriginalSignature = originalSignature
+    ? `<p>${escapeHtml(originalSignature).replace(/\r?\n/g, "<br>")}</p>`
+    : "";
+  const htmlOriginalEmail = originalEmail
+    ? `<p><strong>Original campaign email</strong></p><blockquote>${[
+        htmlOriginalGreeting,
+        htmlOriginalBody,
+        htmlOriginalSignature,
+      ].filter(Boolean).join("\n")}</blockquote>`
+    : "";
   const htmlUnsubscribe = options.unsubscribeUrl
     ? `<p><a href="${escapeHtml(options.unsubscribeUrl)}">Unsubscribe</a></p>`
     : "";
   return {
     subject: personalizeCampaignText(subject, personalization, template.placeholderFallbacks),
     textBody,
-    htmlBody: template.htmlBody
+    htmlBody: template.htmlBody || originalEmail
       ? [
           htmlGreeting,
-          personalizeCampaignHtml(template.htmlBody, personalization, template.placeholderFallbacks),
+          template.htmlBody
+            ? personalizeCampaignHtml(template.htmlBody, personalization, template.placeholderFallbacks)
+            : `<p>${escapeHtml(personalizedBody).replace(/\r?\n/g, "<br>")}</p>`,
           htmlSignature,
+          htmlOriginalEmail,
           htmlUnsubscribe,
         ]
           .filter(Boolean)

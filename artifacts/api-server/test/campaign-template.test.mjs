@@ -69,4 +69,41 @@ describe("renderCampaignForContact", () => {
       '<p>Good morning Rae,</p>\n<p>Your update is ready.</p>\n<p>Thanks,<br>Rae</p>\n<p><a href="https://mailflow.test/unsubscribe?token=signed">Unsubscribe</a></p>',
     );
   });
+
+  it("quotes the recipient's original email after follow-up content", () => {
+    const rendered = renderCampaignForContact(
+      {
+        subject: "Re: Project update",
+        textBody: "Could we answer any questions?",
+        htmlBody: "<p>Could we answer any questions?</p>",
+      },
+      {
+        firstName: "Rae",
+        lastName: "O'Neil",
+        fullName: "Rae O'Neil",
+        email: "rae@example.test",
+        companyName: "Acme & Sons",
+        phoneNumber: "",
+        linkedinUrl: "",
+      },
+      {
+        originalEmail: {
+          subject: "Project update",
+          greetingVariants: ["Hello {{firstName}},"],
+          signatureVariants: ["Best, {{companyName}}"],
+          textBody: "The original proposal is ready for {{companyName}}.",
+          htmlBody: "<p>The original proposal is ready for <strong>{{companyName}}</strong>.</p>",
+        },
+      },
+    );
+
+    assert.equal(
+      rendered.textBody,
+      "Could we answer any questions?\n\n----- Original campaign email -----\n\nHello Rae,\n\nThe original proposal is ready for Acme & Sons.\n\nBest, Acme & Sons",
+    );
+    assert.match(rendered.htmlBody ?? "", /Could we answer any questions\?/);
+    assert.match(rendered.htmlBody ?? "", /<blockquote>/);
+    assert.match(rendered.htmlBody ?? "", /Original campaign email/);
+    assert.ok((rendered.htmlBody ?? "").includes("The original proposal is ready for <strong>Acme &amp; Sons</strong>"));
+  });
 });
