@@ -13321,7 +13321,7 @@ describe("tenant sending and campaign delivery", { concurrency: false }, () => {
       assert.equal(captured[0].to, contact.email);
       assert.equal(captured[0].subject, "Re: Update for Rae");
       assert.ok(captured[0].text.includes("Checking in about your project."));
-      assert.ok(captured[0].text.includes("----- Original campaign email -----"));
+      assert.ok(captured[0].text.includes("----- Last Email -----"));
       assert.ok(captured[0].text.includes("Hello Rae,"));
       assert.ok(captured[0].text.includes("The original proposal is ready for Acme."));
       assert.ok(captured[0].text.includes("Best, Acme"));
@@ -15652,7 +15652,7 @@ describe("tenant sending and campaign delivery", { concurrency: false }, () => {
       },
     });
     assert.equal(quotedPreview.response.status, 200, JSON.stringify(quotedPreview.body));
-    assert.ok(quotedPreview.body.textBody.includes("----- Original campaign email -----"));
+    assert.ok(quotedPreview.body.textBody.includes("----- Last Email -----"));
     assert.ok(quotedPreview.body.textBody.includes("Hello Owner from the campaign."));
     assert.ok(quotedPreview.body.htmlBody.includes("<blockquote>"));
     assert.ok(quotedPreview.body.htmlBody.includes("welcome to Acme &amp; Sons."));

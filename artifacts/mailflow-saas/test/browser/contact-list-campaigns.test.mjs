@@ -1228,7 +1228,7 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       const textPreview = page.getByTestId('text-open-campaign-preview-fallback');
       await textPreview.waitFor({ state: 'visible' });
       const renderedText = await textPreview.innerText();
-      assert.match(renderedText, /----- Original campaign email -----/);
+      assert.match(renderedText, /----- Last Email -----/);
       assert.match(renderedText, /This is the full original message for Original\./);
       assert.match(renderedText, /Regards, Original Team/);
       assert.match(renderedText, /Unsubscribe:/);

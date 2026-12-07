@@ -99,11 +99,11 @@ describe("renderCampaignForContact", () => {
 
     assert.equal(
       rendered.textBody,
-      "Could we answer any questions?\n\n----- Original campaign email -----\n\nHello Rae,\n\nThe original proposal is ready for Acme & Sons.\n\nBest, Acme & Sons",
+      "Could we answer any questions?\n\n----- Last Email -----\n\nHello Rae,\n\nThe original proposal is ready for Acme & Sons.\n\nBest, Acme & Sons",
     );
     assert.match(rendered.htmlBody ?? "", /Could we answer any questions\?/);
     assert.match(rendered.htmlBody ?? "", /<blockquote>/);
-    assert.match(rendered.htmlBody ?? "", /Original campaign email/);
+    assert.match(rendered.htmlBody ?? "", /----- Last Email -----/);
     assert.ok((rendered.htmlBody ?? "").includes("The original proposal is ready for <strong>Acme &amp; Sons</strong>"));
   });
 });

@@ -235,7 +235,7 @@ export function renderOpenRecipientPreview(
     greeting,
     personalizedBody,
     signature,
-    ...(original ? ['----- Original campaign email -----', originalText] : []),
+    ...(original ? ['----- Last Email -----', originalText] : []),
     `Unsubscribe: ${unsubscribeUrl}`,
   ].filter(Boolean).join('\n\n');
   const htmlParts = [
@@ -245,7 +245,7 @@ export function renderOpenRecipientPreview(
       : personalizedBody ? `<p>${escapeHtml(personalizedBody).replace(/\r?\n/g, '<br>')}</p>` : '',
     signature ? `<p>${signature.split('\n').map(escapeHtml).join('<br>')}</p>` : '',
     ...(original ? [
-      `<p><strong>Original campaign email</strong></p><blockquote>${[
+      `<p><strong>----- Last Email -----</strong></p><blockquote>${[
         originalGreeting ? `<p>${escapeHtml(originalGreeting).replace(/\r?\n/g, '<br>')}</p>` : '',
         original.htmlBody?.trim()
           ? fill(safePreviewHtml(original.htmlBody), recipient, true, originalFallbacks)

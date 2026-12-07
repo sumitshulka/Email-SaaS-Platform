@@ -204,7 +204,7 @@ export function renderCampaignForContact(
     personalizedGreeting,
     personalizedBody,
     personalizedSignature,
-    ...(originalEmail ? ["----- Original campaign email -----", originalText] : []),
+    ...(originalEmail ? ["----- Last Email -----", originalText] : []),
     unsubscribeFooter,
   ]
     .filter(Boolean)
@@ -228,7 +228,7 @@ export function renderCampaignForContact(
     ? `<p>${escapeHtml(originalSignature).replace(/\r?\n/g, "<br>")}</p>`
     : "";
   const htmlOriginalEmail = originalEmail
-    ? `<p><strong>Original campaign email</strong></p><blockquote>${[
+    ? `<p><strong>----- Last Email -----</strong></p><blockquote>${[
         htmlOriginalGreeting,
         htmlOriginalBody,
         htmlOriginalSignature,
