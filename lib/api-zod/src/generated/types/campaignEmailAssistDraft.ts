@@ -27,4 +27,25 @@ export interface CampaignEmailAssistDraft {
      * @maxLength 1000
      */
   signature: string;
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 200
+     */
+  subjectVariants?: string[];
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 500
+     */
+  greetingVariants?: string[];
+  /**
+     * @minItems 1
+     * @maxItems 20
+     * @items.minLength 1
+     * @items.maxLength 1000
+     */
+  signatureVariants?: string[];
 }

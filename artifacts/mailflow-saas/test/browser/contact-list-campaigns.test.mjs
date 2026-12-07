@@ -84,6 +84,28 @@ let campaignSendFailure = null;
 let aiAssistBalanceReads = 0;
 let aiAssistCreditsRemaining = 1;
 let aiAssistDraftRequests = 0;
+const growAiSender = {
+  id: "browser-growai-sender",
+  isPrimary: true,
+  lastUsedAt: null,
+  activeCampaignCount: 0,
+  provider: "other",
+  host: "smtp.example.test",
+  port: 587,
+  encryption: "tls",
+  username: "sender@example.test",
+  credentialsConfigured: true,
+  fromName: "Mailflow Team",
+  fromEmail: "sender@example.test",
+  replyTo: null,
+  verified: true,
+  verifiedAt: date,
+  connectionCheckStatus: "success",
+  connectionCheckAt: date,
+  inboxHost: null,
+  inboxConnectedAt: null,
+  updatedAt: date,
+};
 
 let serverProcess;
 let serverOutput = '';
@@ -193,6 +215,42 @@ async function installApiFixtures(context) {
     }
     if (pathname === '/api/contact-lists' && method === 'GET') {
       await route.fulfill({ status: 200, json: lists });
+      return;
+    }
+    if (pathname === '/api/sending/accounts' && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        json: {
+          accounts: [growAiSender],
+          emailAccountLimit: 1,
+          configuredCount: 1,
+          overLimit: false,
+          scheduledDowngrade: null,
+        },
+      });
+      return;
+    }
+    if (pathname === '/api/open-campaigns/allowance' && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        json: { allowance: 0, used: 0, remaining: 0, recipientLimit: 0, termEndsAt: null },
+      });
+      return;
+    }
+    if (pathname === '/api/settings/ai-provider' && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        json: {
+          eligible: false,
+          packageName: null,
+          configured: false,
+          provider: null,
+          selectedModel: null,
+          apiKeyConfigured: false,
+          apiKeyUsable: false,
+          updatedAt: null,
+        },
+      });
       return;
     }
     if (pathname === '/api/companies' && method === 'GET') {
@@ -1448,6 +1506,169 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await error.getByText('No AI Email Assist credits remain. Increase the primary-plan allowance or add an AI Email Assist package.', { exact: false }).waitFor({ state: 'visible' });
       assert.equal(aiAssistBalanceReads, 2, 'the add-on balance should be fetched once on open and once after exhaustion');
       assert.equal(aiAssistDraftRequests, 1, 'an exhausted-credit rejection must not trigger another provider request');
+    } finally {
+      await context.close();
+      aiAssistCreditsRemaining = 1;
+    }
+  });
+
+  it('uses GrowAI to collect a brief and hands editable copy to the campaign editor without saving or sending', async () => {
+    aiAssistCreditsRemaining = 1;
+    const generationRequests = [];
+    const campaignWriteRequests = [];
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      await installApiFixtures(context);
+      const page = await context.newPage();
+      const pageErrors = [];
+      page.on('pageerror', error => pageErrors.push(error.message));
+      page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/campaigns' && request.method() !== 'GET') {
+          campaignWriteRequests.push(request.method());
+        }
+      });
+      await page.route('**/api/campaigns/ai-assist', async route => {
+        const payload = route.request().postDataJSON();
+        generationRequests.push(payload);
+        aiAssistCreditsRemaining = 0;
+        await route.fulfill({
+          status: 200,
+          json: {
+            draft: {
+              subject: 'Plan a better next step',
+              subjectVariants: ['Plan a better next step', 'A simpler project plan', 'Make room for progress'],
+              greeting: 'Hello there,',
+              greetingVariants: ['Hello there,', 'Good morning,', 'Hi,'],
+              body: 'Here is a clear way to move your next project forward.',
+              signature: 'Best, The Team',
+              signatureVariants: ['Best, The Team', 'Warmly, The Team', 'Regards, The Team'],
+            },
+            usage: { total: 1, used: 1, remaining: 0 },
+          },
+        });
+      });
+
+      await page.goto(`${baseUrl}/campaigns/new?growai=1`, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('panel-growai-campaign-planner').waitFor({ state: 'visible' });
+      await page.getByTestId('input-growai-campaign-name').fill('Spring planning note');
+      await page.getByTestId('input-growai-objective').fill('Introduce a planning service to small business owners.');
+      await page.getByTestId('input-growai-promotion').fill('Weekly project planning sessions for small teams.');
+      await page.getByTestId('button-growai-next').click();
+      await page.getByTestId('message-growai-user-1').waitFor({ state: 'visible' });
+      await page.getByTestId('message-growai-assistant-2').waitFor({ state: 'visible' });
+
+      await page.getByTestId(`checkbox-growai-list-${listOneId}`).check();
+      await page.getByTestId('select-growai-sender-account').selectOption(growAiSender.id);
+      await page.getByTestId('button-growai-next').click();
+      await page.getByTestId('input-growai-persona').fill('Small business owners planning a busy season.');
+      await page.getByTestId('input-growai-goal').fill('Encourage interested readers to request a consultation.');
+      await page.getByTestId('input-growai-desired-action').fill('Visit our site and book a short introduction.');
+      await page.getByTestId('input-growai-guidance').fill('Do not invent prices, discounts, results, or deadlines.');
+      await page.getByTestId('button-growai-next').click();
+      assert.equal(await page.getByTestId('counter-growai-subject-value').innerText(), '3');
+      assert.equal(await page.getByTestId('counter-growai-greeting-value').innerText(), '3');
+      assert.equal(await page.getByTestId('counter-growai-signature-value').innerText(), '3');
+
+      await page.getByTestId('button-growai-generate').click();
+      await page.getByTestId('input-campaign-name').waitFor({ state: 'visible' });
+      assert.equal(generationRequests.length, 1);
+      assert.equal(generationRequests[0].subjectCount, 3);
+      assert.equal(generationRequests[0].greetingCount, 3);
+      assert.equal(generationRequests[0].signatureCount, 3);
+      assert.equal(generationRequests[0].avoidPersonalizationPlaceholders, true);
+      assert.equal('listIds' in generationRequests[0], false);
+      assert.equal('senderAccountId' in generationRequests[0], false);
+      assert.equal('openRecipients' in generationRequests[0], false);
+      assert.equal(await page.getByTestId('input-campaign-name').inputValue(), 'Spring planning note');
+      assert.equal(await page.getByTestId('input-campaign-objective').inputValue(), 'Introduce a planning service to small business owners.');
+      assert.equal(await page.getByTestId('input-campaign-subject').inputValue(), 'Plan a better next step');
+      assert.equal(await page.getByTestId('input-campaign-subject-variant-2').inputValue(), 'A simpler project plan');
+      assert.equal(await page.getByTestId('input-campaign-subject-variant-3').inputValue(), 'Make room for progress');
+      assert.equal(await page.getByTestId('select-campaign-sender-account').inputValue(), growAiSender.id);
+      assert.equal(campaignWriteRequests.length, 0, 'the user must review and save the generated campaign themselves');
+      assert.deepEqual(pageErrors, [], 'the GrowAI chat and editor handoff should not produce browser errors');
+    } finally {
+      await context.close();
+      aiAssistCreditsRemaining = 1;
+    }
+  });
+
+  it('validates an open-audience upload in GrowAI and keeps recipient rows out of the AI request', async () => {
+    aiAssistCreditsRemaining = 1;
+    const generationRequests = [];
+    const campaignWriteRequests = [];
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    try {
+      await installApiFixtures(context);
+      const page = await context.newPage();
+      const pageErrors = [];
+      page.on('pageerror', error => pageErrors.push(error.message));
+      page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/campaigns' && request.method() !== 'GET') {
+          campaignWriteRequests.push(request.method());
+        }
+      });
+      await page.route('**/api/open-campaigns/allowance', route => route.fulfill({
+        status: 200,
+        json: { allowance: 5, used: 0, remaining: 5, recipientLimit: 100, termEndsAt: null },
+      }));
+      await page.route('**/api/campaigns/ai-assist', async route => {
+        generationRequests.push(route.request().postDataJSON());
+        aiAssistCreditsRemaining = 0;
+        await route.fulfill({
+          status: 200,
+          json: {
+            draft: {
+              subject: 'A useful next step',
+              subjectVariants: ['A useful next step', 'Make a clearer plan', 'Move your project forward'],
+              greeting: 'Hello there,',
+              greetingVariants: ['Hello there,', 'Good morning,', 'Hi,'],
+              body: 'A simple planning session can help bring your next project into focus.',
+              signature: 'Best, The Team',
+              signatureVariants: ['Best, The Team', 'Warmly, The Team', 'Regards, The Team'],
+            },
+            usage: { total: 1, used: 1, remaining: 0 },
+          },
+        });
+      });
+
+      await page.goto(`${baseUrl}/campaigns/new?growai=1`, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('panel-growai-campaign-planner').waitFor({ state: 'visible' });
+      await page.getByTestId('input-growai-campaign-name').fill('Uploaded audience campaign');
+      await page.getByTestId('input-growai-objective').fill('Invite prospective customers to request more information.');
+      await page.getByTestId('input-growai-promotion').fill('A no-obligation product consultation.');
+      await page.getByTestId('button-growai-next').click();
+      await page.getByTestId('button-growai-open-audience').click();
+      await page.getByTestId('input-open-campaign-csv').setInputFiles({
+        name: 'audience.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from('email,first name,last name\nada@example.test,Ada,Lovelace\nnot-an-email,Invalid,Row\nada@example.test,Duplicate,Row\ngrace@example.test,Grace,Hopper\n'),
+      });
+      const fileStatus = page.getByTestId('status-open-campaign-csv-result');
+      await fileStatus.waitFor({ state: 'visible' });
+      await fileStatus.getByText('2 recipients ready', { exact: false }).waitFor({ state: 'visible' });
+      await fileStatus.getByText('1 duplicate removed, 1 skipped', { exact: false }).waitFor({ state: 'visible' });
+      await page.getByTestId('select-growai-sender-account').selectOption(growAiSender.id);
+      await page.getByTestId('button-growai-next').click();
+      await page.getByTestId('input-growai-persona').fill('Small teams exploring a new project tool.');
+      await page.getByTestId('input-growai-goal').fill('Encourage readers to learn about the service.');
+      await page.getByTestId('input-growai-desired-action').fill('Reply or visit the product page.');
+      await page.getByTestId('input-growai-guidance').fill('Do not invent prices or performance claims.');
+      await page.getByTestId('button-growai-next').click();
+      await page.getByTestId('button-growai-generate').click();
+      await page.getByTestId('input-campaign-name').waitFor({ state: 'visible' });
+      assert.equal(generationRequests.length, 1);
+      const briefPayload = generationRequests[0];
+      assert.equal(JSON.stringify(briefPayload).includes('ada@example.test'), false);
+      assert.equal(JSON.stringify(briefPayload).includes('grace@example.test'), false);
+      assert.equal('openRecipients' in briefPayload, false);
+      assert.equal(campaignWriteRequests.length, 0);
+
+      await page.getByTestId('button-campaign-step-next').click();
+      await page.getByTestId('text-open-campaign-upload-usage').getByText('Current audience: 2 / 100 recipients', { exact: false }).waitFor({ state: 'visible' });
+      assert.deepEqual(pageErrors, [], 'local upload validation and the open-audience handoff should not produce browser errors');
     } finally {
       await context.close();
       aiAssistCreditsRemaining = 1;

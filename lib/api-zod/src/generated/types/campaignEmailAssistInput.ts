@@ -35,6 +35,24 @@ export interface CampaignEmailAssistInput {
      * @maxLength 1000
      */
   guidance: string;
+  /** @maxLength 300 */
+  tone?: string;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  subjectCount?: number;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  greetingCount?: number;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  signatureCount?: number;
+  avoidPersonalizationPlaceholders?: boolean;
   maxWords: CampaignEmailAssistInputMaxWords;
   /** @maxLength 10000 */
   currentBody?: string;

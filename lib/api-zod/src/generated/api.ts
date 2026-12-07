@@ -7845,7 +7845,7 @@ export const PreviewCampaignResponse = zod.object({
 
 
 /**
- * @summary Generate or revise a campaign email draft using an add-on credit
+ * @summary Generate or revise campaign email copy using an AI Email Assist credit
  */
 export const generateCampaignEmailDraftBodyObjectiveMax = 500;
 
@@ -7859,6 +7859,18 @@ export const generateCampaignEmailDraftBodyDesiredActionMax = 1000;
 
 export const generateCampaignEmailDraftBodyGuidanceMax = 1000;
 
+export const generateCampaignEmailDraftBodyToneMax = 300;
+
+export const generateCampaignEmailDraftBodySubjectCountDefault = 1;
+export const generateCampaignEmailDraftBodySubjectCountMax = 20;
+
+export const generateCampaignEmailDraftBodyGreetingCountDefault = 1;
+export const generateCampaignEmailDraftBodyGreetingCountMax = 20;
+
+export const generateCampaignEmailDraftBodySignatureCountDefault = 1;
+export const generateCampaignEmailDraftBodySignatureCountMax = 20;
+
+export const generateCampaignEmailDraftBodyAvoidPersonalizationPlaceholdersDefault = false;
 export const generateCampaignEmailDraftBodyCurrentBodyMax = 10000;
 
 
@@ -7870,6 +7882,11 @@ export const GenerateCampaignEmailDraftBody = zod.object({
   "goal": zod.string().min(1).max(generateCampaignEmailDraftBodyGoalMax),
   "desiredAction": zod.string().min(1).max(generateCampaignEmailDraftBodyDesiredActionMax),
   "guidance": zod.string().min(1).max(generateCampaignEmailDraftBodyGuidanceMax),
+  "tone": zod.string().max(generateCampaignEmailDraftBodyToneMax).optional(),
+  "subjectCount": zod.number().int().min(1).max(generateCampaignEmailDraftBodySubjectCountMax).default(generateCampaignEmailDraftBodySubjectCountDefault),
+  "greetingCount": zod.number().int().min(1).max(generateCampaignEmailDraftBodyGreetingCountMax).default(generateCampaignEmailDraftBodyGreetingCountDefault),
+  "signatureCount": zod.number().int().min(1).max(generateCampaignEmailDraftBodySignatureCountMax).default(generateCampaignEmailDraftBodySignatureCountDefault),
+  "avoidPersonalizationPlaceholders": zod.boolean().default(generateCampaignEmailDraftBodyAvoidPersonalizationPlaceholdersDefault),
   "maxWords": zod.union([zod.literal(50),zod.literal(100),zod.literal(150),zod.literal(200)]),
   "currentBody": zod.string().max(generateCampaignEmailDraftBodyCurrentBodyMax).optional()
 })
@@ -7881,6 +7898,18 @@ export const generateCampaignEmailDraftResponseDraftGreetingMax = 500;
 export const generateCampaignEmailDraftResponseDraftBodyMax = 10000;
 
 export const generateCampaignEmailDraftResponseDraftSignatureMax = 1000;
+
+export const generateCampaignEmailDraftResponseDraftSubjectVariantsItemMax = 200;
+
+export const generateCampaignEmailDraftResponseDraftSubjectVariantsMax = 20;
+
+export const generateCampaignEmailDraftResponseDraftGreetingVariantsItemMax = 500;
+
+export const generateCampaignEmailDraftResponseDraftGreetingVariantsMax = 20;
+
+export const generateCampaignEmailDraftResponseDraftSignatureVariantsItemMax = 1000;
+
+export const generateCampaignEmailDraftResponseDraftSignatureVariantsMax = 20;
 
 export const generateCampaignEmailDraftResponseUsageTotalMin = 0;
 
@@ -7895,7 +7924,10 @@ export const GenerateCampaignEmailDraftResponse = zod.object({
   "subject": zod.string().min(1).max(generateCampaignEmailDraftResponseDraftSubjectMax),
   "greeting": zod.string().min(1).max(generateCampaignEmailDraftResponseDraftGreetingMax),
   "body": zod.string().min(1).max(generateCampaignEmailDraftResponseDraftBodyMax),
-  "signature": zod.string().min(1).max(generateCampaignEmailDraftResponseDraftSignatureMax)
+  "signature": zod.string().min(1).max(generateCampaignEmailDraftResponseDraftSignatureMax),
+  "subjectVariants": zod.array(zod.string().min(1).max(generateCampaignEmailDraftResponseDraftSubjectVariantsItemMax)).min(1).max(generateCampaignEmailDraftResponseDraftSubjectVariantsMax).optional(),
+  "greetingVariants": zod.array(zod.string().min(1).max(generateCampaignEmailDraftResponseDraftGreetingVariantsItemMax)).min(1).max(generateCampaignEmailDraftResponseDraftGreetingVariantsMax).optional(),
+  "signatureVariants": zod.array(zod.string().min(1).max(generateCampaignEmailDraftResponseDraftSignatureVariantsItemMax)).min(1).max(generateCampaignEmailDraftResponseDraftSignatureVariantsMax).optional()
 }),
   "usage": zod.object({
   "total": zod.number().int().min(generateCampaignEmailDraftResponseUsageTotalMin),

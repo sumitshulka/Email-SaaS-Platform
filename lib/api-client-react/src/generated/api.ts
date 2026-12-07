@@ -14203,7 +14203,7 @@ export const getGenerateCampaignEmailDraftUrl = () => {
 }
 
 /**
- * @summary Generate or revise a campaign email draft using an add-on credit
+ * @summary Generate or revise campaign email copy using an AI Email Assist credit
  */
 export const generateCampaignEmailDraft = async (campaignEmailAssistInput: CampaignEmailAssistInput, options?: Parameters<typeof customFetch>[1]): Promise<CampaignEmailAssistResponse> => {
 
@@ -14269,7 +14269,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GenerateCampaignEmailDraftMutationVariables = {data: BodyType<CampaignEmailAssistInput>}
 
     /**
- * @summary Generate or revise a campaign email draft using an add-on credit
+ * @summary Generate or revise campaign email copy using an AI Email Assist credit
  */
 export const useGenerateCampaignEmailDraft = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateCampaignEmailDraft>>, TError,GenerateCampaignEmailDraftMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

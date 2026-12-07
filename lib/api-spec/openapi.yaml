@@ -3956,7 +3956,7 @@ paths:
     post:
       operationId: generateCampaignEmailDraft
       tags: [sending]
-      summary: Generate or revise a campaign email draft using an add-on credit
+      summary: Generate or revise campaign email copy using an AI Email Assist credit
       requestBody:
         required: true
         content:
@@ -9505,6 +9505,11 @@ components:
         goal: { type: string, minLength: 1, maxLength: 1000 }
         desiredAction: { type: string, minLength: 1, maxLength: 1000 }
         guidance: { type: string, minLength: 1, maxLength: 1000 }
+        tone: { type: string, maxLength: 300 }
+        subjectCount: { type: integer, minimum: 1, maximum: 20, default: 1 }
+        greetingCount: { type: integer, minimum: 1, maximum: 20, default: 1 }
+        signatureCount: { type: integer, minimum: 1, maximum: 20, default: 1 }
+        avoidPersonalizationPlaceholders: { type: boolean, default: false }
         maxWords: { type: integer, enum: [50, 100, 150, 200] }
         currentBody: { type: string, maxLength: 10000 }
       required: [persona, promotion, goal, desiredAction, guidance, maxWords]
@@ -9515,6 +9520,21 @@ components:
         greeting: { type: string, minLength: 1, maxLength: 500 }
         body: { type: string, minLength: 1, maxLength: 10000 }
         signature: { type: string, minLength: 1, maxLength: 1000 }
+        subjectVariants:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 200 }
+          minItems: 1
+          maxItems: 20
+        greetingVariants:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 500 }
+          minItems: 1
+          maxItems: 20
+        signatureVariants:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 1000 }
+          minItems: 1
+          maxItems: 20
       required: [subject, greeting, body, signature]
     CampaignEmailAssistResponse:
       type: object

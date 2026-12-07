@@ -10443,6 +10443,81 @@ describe("AI Email Assist credit usage", { concurrency: false }, () => {
     assert.ok(result.body.draft.body.split(/\s+/).filter(Boolean).length <= 50);
   });
 
+  it("generates the requested subject, greeting, and signature counts in one credited draft", async () => {
+    const admin = await loggedInUser({
+      username: "ai-assist-variant-count-admin",
+      role: "SUPERADMIN",
+    });
+    const account = await createAccount("ai-assist-variant-count-user");
+    await configureProvider(admin);
+    const generated = {
+      subjectVariants: ["Plan your next step", "A simpler project plan", "Make room for progress"],
+      greetingVariants: ["Hello {{firstName}},", "Hi {{firstName}}, "],
+      body: "Here is a simple way to make progress on your next goal.",
+      signatureVariants: ["Best, The Team", "Warmly, The Team"],
+    };
+
+    const result = await withAIProviderFetch(
+      async () => providerResponse(JSON.stringify(generated)),
+      () => draftRequest(account, {
+        subjectCount: 3,
+        greetingCount: 2,
+        signatureCount: 2,
+      }),
+    );
+
+    assert.equal(result.response.status, 200, JSON.stringify(result.body));
+    assert.deepEqual(result.body.draft.subjectVariants, generated.subjectVariants);
+    assert.deepEqual(result.body.draft.greetingVariants, generated.greetingVariants.map(value => value.trim()));
+    assert.deepEqual(result.body.draft.signatureVariants, generated.signatureVariants);
+    assert.equal(result.body.draft.subject, generated.subjectVariants[0]);
+    assert.equal(result.body.draft.greeting, generated.greetingVariants[0]);
+    assert.equal(result.body.draft.signature, generated.signatureVariants[0]);
+    assert.deepEqual(result.body.usage, { total: 1, used: 1, remaining: 0 });
+    const usages = await db
+      .select()
+      .from(dbModule.aiEmailAssistUsagesTable)
+      .where(eq(dbModule.aiEmailAssistUsagesTable.userId, account.user.id));
+    assert.deepEqual(usages.map(usage => usage.status), ["consumed"]);
+  });
+
+  it("checks every generated variant for prohibited content before consuming a credit", async () => {
+    const admin = await loggedInUser({
+      username: "ai-assist-variant-policy-admin",
+      role: "SUPERADMIN",
+    });
+    const account = await createAccount("ai-assist-variant-policy-user");
+    await configureProvider(admin);
+    const policy = await updatePlatformSettings(admin, {
+      prohibitedEmailKeywords: ["restrictedoffer"],
+    });
+    assert.equal(policy.response.status, 200, JSON.stringify(policy.body));
+    const generated = {
+      subjectVariants: ["A practical next step", "Our restrictedoffer is available"],
+      greetingVariants: ["Hello there,", "Good morning,"],
+      body: "Here is a simple way to make progress on your next goal.",
+      signatureVariants: ["Best, The Team", "Warmly, The Team"],
+    };
+
+    const result = await withAIProviderFetch(
+      async () => providerResponse(JSON.stringify(generated)),
+      () => draftRequest(account, {
+        subjectCount: 2,
+        greetingCount: 2,
+        signatureCount: 2,
+      }),
+    );
+
+    assert.equal(result.response.status, 422, JSON.stringify(result.body));
+    assert.equal(result.body.code, "PROFANITY_BLOCKED");
+    assert.deepEqual(result.body.fields, ["subject"]);
+    const usages = await db
+      .select()
+      .from(dbModule.aiEmailAssistUsagesTable)
+      .where(eq(dbModule.aiEmailAssistUsagesTable.userId, account.user.id));
+    assert.deepEqual(usages.map(usage => usage.status), ["released"]);
+  });
+
   it("releases credits after provider or draft-validation failures and consumes one on success", async () => {
     const admin = await loggedInUser({
       username: "ai-assist-credit-lifecycle-admin",

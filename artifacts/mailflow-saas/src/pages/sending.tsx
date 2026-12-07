@@ -54,6 +54,7 @@ import {
 import { downloadWorkbook } from '@/lib/download-workbook';
 import { ContactBulkActions } from '@/components/contact-bulk-actions';
 import { ContactTagBadges, ContactTagEditor, ContactTagLibrary } from '@/components/contact-tags';
+import { GrowAICampaignPlanner } from '@/components/growai-campaign-planner';
 
 const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ');
 const inputClass = 'h-10 w-full rounded-md border border-[#d8dde4] bg-white px-3 text-[13px] text-[#182333] outline-none transition focus:border-[#3b73b8] focus:ring-2 focus:ring-[#dbe8f7] placeholder:text-[#a0a8b3]';
@@ -2029,6 +2030,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
   const aiAssist = useGenerateCampaignEmailDraft();
   const qc = useQueryClient(); const { notice, setNotice, dismiss } = useNotice();
   const [editing, setEditing] = useState<CampaignSummary | null | undefined>(undefined); const [form, setForm] = useState<CampaignForm>(blankCampaign);
+  const [growAiPlannerOpen, setGrowAiPlannerOpen] = useState(() => createPage && new URLSearchParams(window.location.search).get('growai') === '1');
   const [campaignStep, setCampaignStep] = useState(0);
   const [campaignStepError, setCampaignStepError] = useState('');
   const [audienceType, setAudienceType] = useState<CampaignAudienceType>(() => createPage && new URLSearchParams(window.location.search).get('audience') === 'open' ? 'open' : 'standard');
@@ -2375,6 +2377,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     }));
   };
   const openCreatePage = () => setLocation('/campaigns/new');
+  const openGrowAiPlanner = () => setLocation('/campaigns/new?growai=1');
   const createDefaultsReady = createPage && !listsQuery.isLoading && !senderAccountsQuery.isLoading && !listsQuery.isError;
   const createInitialized = useRef(false);
   useEffect(() => {
@@ -3089,12 +3092,57 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
   </>;
   if (createPage) return <div data-testid="page-new-campaign" className="w-full max-w-[1040px]">
     <button type="button" data-testid="link-back-to-campaigns" onClick={leaveCreatePage} className="mb-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#245b9b] hover:underline"><ArrowLeft className="h-3.5 w-3.5"/>Back to campaigns</button>
-    <Heading eyebrow="DELIVERY / CAMPAIGNS / NEW" title={isOpen ? 'New open campaign draft' : 'New campaign draft'} detail={isOpen ? 'Build and review your campaign in four guided steps. Recipients come from an uploaded CSV or XLSX and are used for this campaign only.' : 'Build and review your campaign in four guided steps. Lists remain live until queueing; contact exclusions are preserved.'}/>
+    <Heading eyebrow="DELIVERY / CAMPAIGNS / NEW" title={growAiPlannerOpen ? 'Plan a campaign with GrowAI' : isOpen ? 'New open campaign draft' : 'New campaign draft'} detail={growAiPlannerOpen ? 'Answer a guided brief, then review the generated copy in the standard campaign editor before saving.' : isOpen ? 'Build and review your campaign in four guided steps. Recipients come from an uploaded CSV or XLSX and are used for this campaign only.' : 'Build and review your campaign in four guided steps. Lists remain live until queueing; contact exclusions are preserved.'} action={!growAiPlannerOpen && <Button variant="outline" testId="button-open-growai-planner" onClick={() => setGrowAiPlannerOpen(true)} disabled={newDraftDirty || (!activeLists.length && !openEnabled)} title={newDraftDirty ? 'Save or discard the current details before opening GrowAI.' : !activeLists.length && !openEnabled ? 'Activate a list or choose a plan with open campaigns first.' : 'Plan this campaign with GrowAI'}><Sparkles className="h-4 w-4"/>Plan with GrowAI</Button>}/>
     {notice && <Notice kind={notice.kind} onDismiss={dismiss}>{notice.text}</Notice>}
     <QueryState loading={campaignsQuery.isLoading || listsQuery.isLoading || variantLimitsQuery.isLoading || senderAccountsQuery.isLoading || (createDefaultsReady && editing === undefined)} error={campaignsQuery.isError || listsQuery.isError || variantLimitsQuery.isError} incidentId={apiErrorIncidentId(campaignsQuery.error) || apiErrorIncidentId(listsQuery.error) || apiErrorIncidentId(variantLimitsQuery.error)} retry={() => { void campaignsQuery.refetch(); void listsQuery.refetch(); void variantLimitsQuery.refetch(); void senderAccountsQuery.refetch(); }} label="the campaign editor">
-      {!isOpen && !activeLists.length && <div data-testid="status-new-campaign-no-active-lists" className="mb-5 flex items-start gap-3 rounded-md border border-[#efd9bd] bg-[#fff8ef] px-4 py-3 text-[12px] leading-5 text-[#895b2f]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0"/><span>Activate a contact list before saving this campaign. Drafts can only target active lists.</span></div>}
-      {senderAccountsQuery.isError && <div role="alert" data-testid="status-new-campaign-senders-error" className="mb-5 flex items-center justify-between gap-3 rounded-md border border-[#f0d5bd] bg-[#fff8f1] px-4 py-3 text-[12px] text-[#99501e]"><span>Sender accounts couldn’t be loaded. The default account will be used unless you retry.</span><Button variant="outline" testId="button-retry-new-campaign-senders" onClick={() => { void senderAccountsQuery.refetch(); }}>Retry</Button></div>}
-      {editing !== undefined && <section className={`${panelClass} p-5 sm:p-7`}>{renderCampaignEditorForm()}</section>}
+       {growAiPlannerOpen && editing !== undefined ? <GrowAICampaignPlanner
+         lists={activeLists}
+         senderAccounts={senderAccounts}
+         openAllowance={openAllowance}
+         openAllowanceLoading={openAllowanceQuery.isLoading}
+         openAllowanceError={openAllowanceQuery.isError}
+         retryOpenAllowance={() => { void openAllowanceQuery.refetch(); }}
+         variantLimits={variantLimits}
+         onCancel={leaveCreatePage}
+         onSetupSendingAccount={() => setLocation('/sending-settings')}
+         onGenerated={campaign => {
+           setAudienceType(campaign.audienceType);
+           setForm({
+             ...blankCampaign,
+             name: campaign.campaignName,
+             objective: campaign.objective,
+             subjectVariants: campaign.subjectVariants,
+             greetingVariants: campaign.greetingVariants,
+             signatureVariants: campaign.signatureVariants,
+             textBody: campaign.textBody,
+             htmlBody: plainTextToHtml(campaign.textBody),
+             listIds: campaign.listIds,
+             senderAccountId: campaign.senderAccountId,
+             openRecipients: campaign.openRecipients,
+           });
+           setCampaignStep(0);
+           setCampaignStepError('');
+           setCampaignContentError(null);
+           setCampaignReviewListId(campaign.listIds[0] ?? '');
+           setCampaignReviewPage(1);
+           setCampaignReviewSearch('');
+           setPlaceholderTarget({ field: 'subjectVariants', index: 0 });
+           setSampleContactId('');
+           setPreviewState(null);
+           setPreviewError(null);
+           newDraftBaseline.current = JSON.stringify({
+             ...blankCampaign,
+             listIds: campaign.listIds,
+             senderAccountId: campaign.senderAccountId,
+           });
+           setGrowAiPlannerOpen(false);
+           setNotice({ kind: 'success', text: 'GrowAI created editable campaign copy. Review the audience and every message before saving; nothing has been sent.' });
+         }}
+       /> : <>
+         {!isOpen && !activeLists.length && <div data-testid="status-new-campaign-no-active-lists" className="mb-5 flex items-start gap-3 rounded-md border border-[#efd9bd] bg-[#fff8ef] px-4 py-3 text-[12px] leading-5 text-[#895b2f]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0"/><span>Activate a contact list before saving this campaign. Drafts can only target active lists.</span></div>}
+         {senderAccountsQuery.isError && <div role="alert" data-testid="status-new-campaign-senders-error" className="mb-5 flex items-center justify-between gap-3 rounded-md border border-[#f0d5bd] bg-[#fff8f1] px-4 py-3 text-[12px] text-[#99501e]"><span>Sender accounts couldn’t be loaded. The default account will be used unless you retry.</span><Button variant="outline" testId="button-retry-new-campaign-senders" onClick={() => { void senderAccountsQuery.refetch(); }}>Retry</Button></div>}
+         {editing !== undefined && <section className={`${panelClass} p-5 sm:p-7`}>{renderCampaignEditorForm()}</section>}
+       </>}
     </QueryState>
     <ConfirmActionDialog
       open={discardDraftOpen}
@@ -3108,7 +3156,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     />
   </div>;
   return <QueryState loading={campaignsQuery.isLoading || listsQuery.isLoading || variantLimitsQuery.isLoading} error={campaignsQuery.isError || listsQuery.isError || variantLimitsQuery.isError} incidentId={apiErrorIncidentId(campaignsQuery.error) || apiErrorIncidentId(listsQuery.error) || apiErrorIncidentId(variantLimitsQuery.error)} retry={() => { void campaignsQuery.refetch(); void listsQuery.refetch(); void variantLimitsQuery.refetch(); }} label="campaigns"><>
-     <Heading eyebrow="DELIVERY / CAMPAIGNS" title="Campaigns" detail="Manage drafts and delivery. Estimates include current queued work and shared sending limits; SMTP response times and retries can change actual finish times." action={<div className="flex flex-wrap gap-2"><Button variant="outline" testId="button-campaign-date-report" onClick={() => setLocation('/campaigns/report')}><Download className="h-4 w-4"/>Campaign report</Button><Button variant="outline" testId="button-create-open-campaign" onClick={() => setLocation('/campaigns/new?audience=open')} disabled={!openEnabled}><Upload className="h-4 w-4"/>New open campaign</Button><Button testId="button-create-campaign" onClick={openCreatePage} disabled={!activeLists.length}><CirclePlus className="h-4 w-4"/>New campaign</Button></div>}/>
+      <Heading eyebrow="DELIVERY / CAMPAIGNS" title="Campaigns" detail="Manage drafts and delivery. Estimates include current queued work and shared sending limits; SMTP response times and retries can change actual finish times." action={<div className="flex flex-wrap gap-2"><Button variant="outline" testId="button-campaign-date-report" onClick={() => setLocation('/campaigns/report')}><Download className="h-4 w-4"/>Campaign report</Button><Button variant="outline" testId="button-open-growai-planner-list" onClick={openGrowAiPlanner} disabled={!activeLists.length && !openEnabled} title={!activeLists.length && !openEnabled ? 'Activate a list or choose a plan with open campaigns first.' : undefined}><Sparkles className="h-4 w-4"/>Plan with GrowAI</Button><Button variant="outline" testId="button-create-open-campaign" onClick={() => setLocation('/campaigns/new?audience=open')} disabled={!openEnabled}><Upload className="h-4 w-4"/>New open campaign</Button><Button testId="button-create-campaign" onClick={openCreatePage} disabled={!activeLists.length}><CirclePlus className="h-4 w-4"/>New campaign</Button></div>}/>
     {notice && <Notice kind={notice.kind} onDismiss={dismiss}>{notice.text}</Notice>}
     {!activeLists.length && <div className="mb-5 flex items-start gap-3 rounded-md border border-[#efd9bd] bg-[#fff8ef] px-4 py-3 text-[12px] leading-5 text-[#895b2f]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0"/><span>{openEnabled ? 'Activate a contact list to create a list campaign. Open campaigns use an uploaded CSV or XLSX and don’t need a list.' : 'Activate a contact list before creating a campaign. Drafts can only target active lists.'}</span></div>}
     {openEnabled && openAllowance && <div data-testid="status-open-campaign-allowance-summary" className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-[#d7e4f3] bg-[#f3f8fd] px-4 py-2.5 text-[11px] text-[#3f5872]"><span className="flex items-center gap-1.5 font-semibold"><Upload className="h-3.5 w-3.5"/>Open campaigns</span><span>{openAllowance.used.toLocaleString()} of {openAllowance.allowance.toLocaleString()} used this term · {openAllowance.remaining.toLocaleString()} remaining</span><span>Up to {openAllowance.recipientLimit.toLocaleString()} uploaded recipients each</span></div>}
