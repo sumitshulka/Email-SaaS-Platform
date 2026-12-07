@@ -197,17 +197,63 @@ function safePreviewHtml(html: string) {
 
 /** Local approximation of the delivered message for an uploaded recipient. */
 export function renderOpenRecipientPreview(
-  content: { subject: string; greeting: string; signature: string; textBody: string; htmlBody: string; placeholderFallbacks?: PlaceholderFallbackMap },
+  content: {
+    subject: string;
+    greeting: string;
+    signature: string;
+    textBody: string;
+    htmlBody: string;
+    placeholderFallbacks?: PlaceholderFallbackMap;
+    originalEmail?: {
+      greetingVariants?: string[];
+      signatureVariants?: string[];
+      textBody: string;
+      htmlBody?: string | null;
+      placeholderFallbacks?: PlaceholderFallbackMap;
+    };
+  },
   recipient: OpenCampaignRecipientInput,
 ) {
   const fb = content.placeholderFallbacks ?? {};
   const greeting = fill(content.greeting.trim(), recipient, false, fb);
   const signature = fill(content.signature.trim(), recipient, false, fb);
-  const textBody = [greeting, fill(content.textBody.trim(), recipient, false, fb), signature].filter(Boolean).join('\n\n');
+  const personalizedBody = fill(content.textBody.trim(), recipient, false, fb);
+  const original = content.originalEmail;
+  const originalFallbacks = original?.placeholderFallbacks ?? {};
+  const originalGreeting = original
+    ? fill(original.greetingVariants?.find(value => value.trim())?.trim() ?? '', recipient, false, originalFallbacks)
+    : '';
+  const originalBody = original
+    ? fill(original.textBody.trim(), recipient, false, originalFallbacks)
+    : '';
+  const originalSignature = original
+    ? fill(original.signatureVariants?.find(value => value.trim())?.trim() ?? '', recipient, false, originalFallbacks)
+    : '';
+  const originalText = [originalGreeting, originalBody, originalSignature].filter(Boolean).join('\n\n');
+  const unsubscribeUrl = 'https://mailflow.invalid/unsubscribe?token=preview';
+  const textBody = [
+    greeting,
+    personalizedBody,
+    signature,
+    ...(original ? ['----- Original campaign email -----', originalText] : []),
+    `Unsubscribe: ${unsubscribeUrl}`,
+  ].filter(Boolean).join('\n\n');
   const htmlParts = [
     greeting ? `<p>${escapeHtml(greeting)}</p>` : '',
-    content.htmlBody.trim() ? fill(safePreviewHtml(content.htmlBody), recipient, true, fb) : '',
+    content.htmlBody.trim()
+      ? fill(safePreviewHtml(content.htmlBody), recipient, true, fb)
+      : personalizedBody ? `<p>${escapeHtml(personalizedBody).replace(/\r?\n/g, '<br>')}</p>` : '',
     signature ? `<p>${signature.split('\n').map(escapeHtml).join('<br>')}</p>` : '',
+    ...(original ? [
+      `<p><strong>Original campaign email</strong></p><blockquote>${[
+        originalGreeting ? `<p>${escapeHtml(originalGreeting).replace(/\r?\n/g, '<br>')}</p>` : '',
+        original.htmlBody?.trim()
+          ? fill(safePreviewHtml(original.htmlBody), recipient, true, originalFallbacks)
+          : originalBody ? `<p>${escapeHtml(originalBody).replace(/\r?\n/g, '<br>')}</p>` : '',
+        originalSignature ? `<p>${escapeHtml(originalSignature).replace(/\r?\n/g, '<br>')}</p>` : '',
+      ].filter(Boolean).join('')}</blockquote>`,
+    ] : []),
+    `<p><a href="${unsubscribeUrl}">Unsubscribe</a></p>`,
   ].filter(Boolean);
   return { subject: fill(content.subject, recipient, false, fb), htmlBody: htmlParts.length ? safePreviewHtml(htmlParts.join('')) : null, textBody };
 }

@@ -1190,7 +1190,18 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
   it('keeps open follow-up recipients fixed to the original campaign in the editor', async () => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
     const original = { ...campaigns[0] };
+    const originalParent = { ...campaigns[1] };
     try {
+      Object.assign(campaigns[1], {
+        status: 'completed',
+        completedAt: date,
+        subject: 'Original uploaded-campaign subject',
+        greetingVariants: ['Hello {{firstName}},'],
+        signatureVariants: ['Regards, Original Team'],
+        textBody: 'This is the full original message for {{firstName}}.',
+        htmlBody: '<p>This is the full original message for <strong>{{firstName}}</strong>.</p>',
+        placeholderFallbacks: { firstName: 'reader' },
+      });
       Object.assign(campaigns[0], {
         audienceType: 'open', parentCampaignId: campaigns[1].id, campaignType: 'follow_up',
         listId: null, listIds: [], recipients: 1, placeholderFallbacks: { firstName: 'reader' },
@@ -1210,12 +1221,26 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       assert.equal(await page.getByTestId('input-open-campaign-csv').isDisabled(), true);
       assert.equal(await page.getByTestId('button-clear-open-campaign-recipients').count(), 0);
       assert.match(await page.getByTestId('panel-open-campaign-audience').innerText(), /original@example.test/);
-      await page.screenshot({ path: '/tmp/mailflow-open-follow-up-fixed-audience.png' });
       await page.getByTestId('button-campaign-step-next').click();
       assert.equal(await page.getByTestId('input-placeholder-fallback-firstName').inputValue(), 'reader', 'reopening a saved draft must restore its fallbacks');
+      await page.getByTestId('button-campaign-step-next').click();
+      await page.getByTestId('select-open-campaign-preview-recipient').selectOption('original@example.test');
+      const textPreview = page.getByTestId('text-open-campaign-preview-fallback');
+      await textPreview.waitFor({ state: 'visible' });
+      const renderedText = await textPreview.innerText();
+      assert.match(renderedText, /----- Original campaign email -----/);
+      assert.match(renderedText, /This is the full original message for Original\./);
+      assert.match(renderedText, /Regards, Original Team/);
+      assert.match(renderedText, /Unsubscribe:/);
+      const htmlPreview = page.getByTestId('panel-open-campaign-preview-rendered').locator('.campaign-message-preview');
+      assert.match(await htmlPreview.innerHTML(), /<blockquote>/);
+      assert.match(await htmlPreview.innerText(), /This is the full original message for Original\./);
+      assert.match(await htmlPreview.innerText(), /Unsubscribe/);
     } finally {
       for (const key of Object.keys(campaigns[0])) delete campaigns[0][key];
       Object.assign(campaigns[0], original);
+      for (const key of Object.keys(campaigns[1])) delete campaigns[1][key];
+      Object.assign(campaigns[1], originalParent);
       await context.close();
     }
   });

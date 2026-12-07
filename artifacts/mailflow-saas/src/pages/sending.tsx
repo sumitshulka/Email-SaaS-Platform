@@ -2981,11 +2981,27 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
             {(() => {
               const recipient = form.openRecipients.find(item => item.email === openPreviewEmail);
               if (!recipient) return null;
-              const rendered = renderOpenRecipientPreview({ subject: form.subjectVariants.find(value => value.trim()) ?? '', greeting: form.greetingVariants.find(value => value.trim()) ?? '', signature: form.signatureVariants.find(value => value.trim()) ?? '', textBody: form.textBody, htmlBody: form.htmlBody, placeholderFallbacks: form.placeholderFallbacks }, recipient);
+              const rendered = renderOpenRecipientPreview({
+                subject: form.subjectVariants.find(value => value.trim()) ?? '',
+                greeting: form.greetingVariants.find(value => value.trim()) ?? '',
+                signature: form.signatureVariants.find(value => value.trim()) ?? '',
+                textBody: form.textBody,
+                htmlBody: form.htmlBody,
+                placeholderFallbacks: form.placeholderFallbacks,
+                ...(isFollowUpCampaign && originalCampaignForFollowUp ? {
+                  originalEmail: {
+                    greetingVariants: originalCampaignForFollowUp.greetingVariants,
+                    signatureVariants: originalCampaignForFollowUp.signatureVariants,
+                    textBody: originalCampaignForFollowUp.textBody,
+                    htmlBody: originalCampaignForFollowUp.htmlBody,
+                    placeholderFallbacks: originalCampaignForFollowUp.placeholderFallbacks,
+                  },
+                } : {}),
+              }, recipient);
               return <div data-testid="panel-open-campaign-preview-rendered" className="space-y-4 rounded-md border border-[#e2e7ed] bg-white p-4">
                 <div><div className="text-[10px] font-semibold uppercase tracking-wide text-[#7c8794]">Resolved subject</div><p data-testid="text-open-campaign-preview-subject" className="mt-1 break-words text-[13px] font-semibold text-[#29384a]">{rendered.subject}</p></div>
                 <div><div className="text-[10px] font-semibold uppercase tracking-wide text-[#7c8794]">Formatted HTML</div>{rendered.htmlBody !== null ? <div className="campaign-message-preview mt-2 rounded-md bg-[#f8fafb] p-4 text-[12px] leading-6 text-[#566476] [&_a]:text-[#245b9b] [&_li]:ml-5 [&_ol]:my-2 [&_ol]:list-decimal [&_p]:my-1 [&_strong]:font-bold [&_u]:underline [&_ul]:my-2 [&_ul]:list-disc" dangerouslySetInnerHTML={{ __html: rendered.htmlBody }}/> : <p className="mt-2 text-[11px] text-[#84909d]">No formatted HTML message.</p>}</div>
-                <div><div className="text-[10px] font-semibold uppercase tracking-wide text-[#7c8794]">Plain-text fallback</div><pre className="mt-2 whitespace-pre-wrap break-words rounded-md bg-[#f8fafb] p-4 font-sans text-[12px] leading-6 text-[#566476]">{rendered.textBody}</pre></div>
+                 <div><div className="text-[10px] font-semibold uppercase tracking-wide text-[#7c8794]">Plain-text fallback</div><pre data-testid="text-open-campaign-preview-fallback" className="mt-2 whitespace-pre-wrap break-words rounded-md bg-[#f8fafb] p-4 font-sans text-[12px] leading-6 text-[#566476]">{rendered.textBody}</pre></div>
               </div>;
             })()}
           </section>
