@@ -2002,7 +2002,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
   const qc = useQueryClient(); const { notice, setNotice, dismiss } = useNotice();
   const [editing, setEditing] = useState<CampaignSummary | null | undefined>(undefined); const [form, setForm] = useState<CampaignForm>(blankCampaign);
   const [growAiPlannerOpen, setGrowAiPlannerOpen] = useState(() => createPage && new URLSearchParams(window.location.search).get('growai') === '1');
-  const growAiAccessGranted = useRef(false);
+  const [growAiAccessState, setGrowAiAccessState] = useState<'unchecked' | 'allowed' | 'denied'>('unchecked');
   const [campaignStep, setCampaignStep] = useState(0);
   const [campaignStepError, setCampaignStepError] = useState('');
   const [audienceType, setAudienceType] = useState<CampaignAudienceType>(() => createPage && new URLSearchParams(window.location.search).get('audience') === 'open' ? 'open' : 'standard');
@@ -2147,14 +2147,16 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     aiAssistBalance.remaining > 0,
   );
   useEffect(() => {
-    if (!growAiPlannerOpen) {
-      growAiAccessGranted.current = false;
+    if (!createPage || !growAiPlannerOpen) {
+      setGrowAiAccessState('unchecked');
       return;
     }
-    if (addOnCreditsQuery.isFetched && aiAssistAvailable) growAiAccessGranted.current = true;
-  }, [growAiPlannerOpen, addOnCreditsQuery.isFetched, aiAssistAvailable]);
-  useEffect(() => {
-    if (!createPage || !growAiPlannerOpen || !addOnCreditsQuery.isFetched || aiAssistAvailable || growAiAccessGranted.current) return;
+    if (!addOnCreditsQuery.isFetched || addOnCreditsQuery.isFetching || growAiAccessState !== 'unchecked') return;
+    if (aiAssistAvailable) {
+      setGrowAiAccessState('allowed');
+      return;
+    }
+    setGrowAiAccessState('denied');
     setGrowAiPlannerOpen(false);
     if (new URLSearchParams(window.location.search).get('growai') === '1') setLocation('/campaigns/new');
     setNotice({
@@ -2163,7 +2165,7 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
         ? 'GrowAI access could not be confirmed. Try again after checking your AI plan.'
         : 'GrowAI is available only with an active plan that includes AI Email Assist credits.',
     });
-  }, [createPage, growAiPlannerOpen, addOnCreditsQuery.isFetched, addOnCreditsQuery.isError, aiAssistAvailable, setLocation, setNotice]);
+  }, [createPage, growAiPlannerOpen, growAiAccessState, addOnCreditsQuery.isFetched, addOnCreditsQuery.isFetching, addOnCreditsQuery.isError, aiAssistAvailable, setLocation, setNotice]);
   const variantLimits = variantLimitsQuery.data ?? {
     subject: { minimum: 3, maximum: 7 },
     greeting: { minimum: 3, maximum: 7 },
@@ -2972,8 +2974,8 @@ export function CampaignsPage({ maintenancePaused = false, createPage = false }:
     <Heading eyebrow="DELIVERY / CAMPAIGNS / NEW" title={growAiPlannerOpen ? 'Plan a campaign with GrowAI' : isOpen ? 'New open campaign draft' : 'New campaign draft'} detail={growAiPlannerOpen ? 'Answer a guided brief, then review the generated copy in the standard campaign editor before saving.' : isOpen ? 'Build and review your campaign in four guided steps. Recipients come from an uploaded CSV or XLSX and are used for this campaign only.' : 'Build and review your campaign in four guided steps. Lists remain live until queueing; contact exclusions are preserved.'} action={!growAiPlannerOpen && aiAssistAvailable && <Button variant="outline" testId="button-open-growai-planner" onClick={() => setGrowAiPlannerOpen(true)} disabled={newDraftDirty || (!activeLists.length && !openEnabled)} title={newDraftDirty ? 'Save or discard the current details before opening GrowAI.' : !activeLists.length && !openEnabled ? 'Activate a list or choose a plan with open campaigns first.' : 'Plan this campaign with GrowAI'}><Sparkles className="h-4 w-4"/>Plan with GrowAI</Button>}/>
     {notice && <Notice kind={notice.kind} onDismiss={dismiss}>{notice.text}</Notice>}
     <QueryState loading={campaignsQuery.isLoading || listsQuery.isLoading || variantLimitsQuery.isLoading || senderAccountsQuery.isLoading || (createDefaultsReady && editing === undefined)} error={campaignsQuery.isError || listsQuery.isError || variantLimitsQuery.isError} incidentId={apiErrorIncidentId(campaignsQuery.error) || apiErrorIncidentId(listsQuery.error) || apiErrorIncidentId(variantLimitsQuery.error)} retry={() => { void campaignsQuery.refetch(); void listsQuery.refetch(); void variantLimitsQuery.refetch(); void senderAccountsQuery.refetch(); }} label="the campaign editor">
-        {growAiPlannerOpen && editing !== undefined && !addOnCreditsQuery.isFetched ? <section data-testid="status-growai-access-check" className={`${panelClass} rounded-2xl border border-[#dce5d9] bg-[#f4f6ef] p-6 text-sm text-[#53675c]`}>Checking AI plan access…</section>
-        : growAiPlannerOpen && editing !== undefined && aiAssistAvailable ? <GrowAICampaignPlanner
+        {growAiPlannerOpen && editing !== undefined && growAiAccessState !== 'allowed' ? <section data-testid="status-growai-access-check" className={`${panelClass} rounded-2xl border border-[#dce5d9] bg-[#f4f6ef] p-6 text-sm text-[#53675c]`}>Checking AI plan access…</section>
+        : growAiPlannerOpen && editing !== undefined && growAiAccessState === 'allowed' ? <GrowAICampaignPlanner
          lists={activeLists}
          senderAccounts={senderAccounts}
          openAllowance={openAllowance}

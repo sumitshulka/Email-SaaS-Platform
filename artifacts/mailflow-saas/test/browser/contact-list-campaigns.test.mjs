@@ -1546,13 +1546,6 @@ describe('contact-list campaigns and list action menu', { concurrency: false }, 
       await page.getByTestId('select-growai-max-words').selectOption('100');
 
       await page.getByTestId('button-growai-generate').click();
-      await page.waitForTimeout(1000);
-      console.log('GrowAI diagnostic', {
-        generateDisabled: await page.getByTestId('button-growai-generate').isDisabled().catch(() => null),
-        requestCount: generationRequests.length,
-        plannerText: (await page.getByTestId('panel-growai-campaign-planner').innerText()).slice(-900),
-        apiError: await page.getByTestId('status-growai-error').innerText().catch(() => ''),
-      });
       await page.getByTestId('card-growai-generated-copy').waitFor({ state: 'visible' });
       assert.equal(await page.getByTestId('text-growai-generated-word-count').innerText(), '11/100 body words');
       assert.equal(generationRequests.length, 1);
